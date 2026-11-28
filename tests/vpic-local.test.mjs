@@ -212,5 +212,8 @@ test('vpicMakeModelNames: vPIC\'s own model names of a make, any spelling of the
   assert.deepEqual(vpicMakeModelNames('TOYOTA', {file: DB}).sort(), ['Corolla', 'GR COROLLA']);
   assert.deepEqual(vpicMakeModelNames('toyota', {file: DB}).sort(), ['Corolla', 'GR COROLLA']);
   assert.deepEqual(vpicMakeModelNames('NO SUCH MAKE', {file: DB}), []);
+  // with a model year: the models the make's VIN patterns decode for that year (else the year before, else all years)
+  // (the fixture holds only 2023 Toyota patterns, both models: 2024 takes 2023's, 2010 falls back to all years)
+  for (const y of [2023, 2024, 2010]) assert.deepEqual(vpicMakeModelNames('TOYOTA', {file: DB, year: y}).sort(), ['Corolla', 'GR COROLLA'], String(y));
   assert.deepEqual(vpicMakeModelNames('TOYOTA', {file: join(dir, 'missing.db')}), []);
 });

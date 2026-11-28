@@ -232,9 +232,11 @@ test('the names each local copy lists for a make and year, and a VIN resolved am
   assert.match(sport.recalls.note, /never used the name CR-V Sport for this make: it files the model under CR-V/);
   assert.deepEqual([sport.complaints.general_only, sport.complaints.general], [true, ['CR-V']]);
   assert.equal(sport.ratings.general_only, undefined);
-  // ...but not when NHTSA files under the decoded name in another year: the shorter name is then another vehicle
+  // a shorter name that leaves out only a qualifier the decode states (HYBRID of a "CR-V Hybrid") is the same model with
+  // all its versions, even where the source uses the longer name in other years
   const h23 = nhtsaSourceNames({ ...hybrid, vehicle: { ...hybrid.vehicle, year: 2023, model: 'CR-V Hybrid' } }, opts);
-  assert.deepEqual([h23.recalls.match, h23.recalls.general_only, h23.recalls.general], ['none', undefined, []]);
+  assert.deepEqual([h23.recalls.match, h23.recalls.general_only, h23.recalls.general], ['none', true, ['CR-V']]);
+  assert.match(h23.recalls.note, /lists nothing under the name CR-V Hybrid for 2023: it files the model under CR-V/);
   // no local copy: no resolution, the lookups keep the decoded name
   const off = nhtsaSourceNames(hybrid, { recalls: { file: join(dir, 'absent.db') }, complaints: { file: join(dir, 'absent.db') }, ratings: { file: join(dir, 'absent.db') }, now: NOW });
   assert.deepEqual([off.recalls, off.complaints, off.ratings], [null, null, null]);

@@ -2,7 +2,7 @@
 // the defect report (2026-11-28) are fixtures as decoded fields, never live calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vinNameFacts, resolveNames, readLabel, readVariant, aliasesFor, modelNameAliases, nameTokens, familyGeneral, shorterNames } from '../lib/model-names.mjs';
+import { vinNameFacts, resolveNames, readLabel, readVariant, aliasesFor, modelNameAliases, nameTokens, familyGeneral, shorterNames, longerVpicModels } from '../lib/model-names.mjs';
 
 /** A parsed decode as lib/vpic-parse.mjs gives it, from the vPIC fields a test names. */
 function decode({ year, make, model, trim = null, body = null, doors = null, vtype = null, fuel = 'Gasoline', ev = null, drive = null, gvwr = null, ...raw }) {
@@ -203,10 +203,34 @@ test('general names counted with the specific ones: only the family name (leadin
   assert.deepEqual(familyGeneral(s, ['SILVERADO 2500'], ['SILVERADO HD']), []);          // not the leading words of the specific name
   const corolla = { ...facts({ year: 2026, make: 'TOYOTA', model: 'Corolla', body: 'Sedan/Saloon', vtype: 'PASSENGER CAR' }), makeModels: ['Corolla', 'COROLLA CROSS'] };
   assert.deepEqual(familyGeneral(corolla, ['COROLLA HYBRID'], ['COROLLA']), ['COROLLA']);
-  assert.deepEqual(familyGeneral(corolla, ['COROLLA CROSS HYBRID'], ['COROLLA']), []);    // COROLLA + CROSS is vPIC's COROLLA CROSS
+  const cross = { ...facts({ year: 2026, make: 'TOYOTA', model: 'COROLLA CROSS', body: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)' }), makeModels: ['Corolla', 'COROLLA CROSS'] };
+  assert.deepEqual(familyGeneral(cross, ['COROLLA CROSS HYBRID'], ['COROLLA', 'COROLLA CROSS']), ['COROLLA CROSS']);   // COROLLA is shorter than vPIC's COROLLA CROSS
+  assert.deepEqual(familyGeneral(corolla, ['COROLLA CROSS HYBRID'], ['COROLLA']), []);    // COROLLA + CROSS starts vPIC's COROLLA CROSS
+  const glc = { ...facts({ year: 2026, make: 'MERCEDES-BENZ', model: 'GLC-Class', trim: 'GLC300 4MATIC', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)' }), makeModels: ['GLC-Class', 'GLC-Class Coupe'] };
+  assert.deepEqual(familyGeneral(glc, ['GLC 300 4MATIC'], ['GLC 300']), ['GLC 300']);
+  const eqs = { ...facts({ year: 2023, make: 'MERCEDES-BENZ', model: 'EQS-Class Sedan', vtype: 'PASSENGER CAR' }), makeModels: [] };
+  assert.deepEqual(familyGeneral(eqs, ['EQS 450 4MATIC'], ['EQS 450+']), []);              // the + version is a sibling, not the family
   // the source's names that are the decoded name's leading words (used only where the source never uses the decoded name)
   const pm = facts({ year: 2025, make: 'RAM', model: 'Promaster 2500', body: 'Cargo Van', vtype: 'TRUCK' });
   assert.deepEqual(shorterNames(pm, ['1500', '2500', 'PROMASTER', 'PROMASTER BEV']), ['PROMASTER']);
   assert.deepEqual(shorterNames(facts({ year: 2026, make: 'LINCOLN', model: 'Navigator L' }), ['AVIATOR', 'NAVIGATOR']), ['NAVIGATOR']);
   assert.deepEqual(shorterNames(facts({ year: 2026, make: 'LINCOLN', model: 'Navigator' }), ['NAVIGATOR']), []);
+  // vocabOnly: only when the left-out words are qualifiers the decode states (2500 of a Promaster 2500), never another
+  // word (L of Navigator L, CITY of Promaster City, CROSS of COROLLA CROSS): those need the source's own non-use
+  assert.deepEqual(shorterNames(pm, ['PROMASTER', 'PROMASTER CITY'], { vocabOnly: true }), ['PROMASTER']);
+  assert.deepEqual(shorterNames(facts({ year: 2026, make: 'LINCOLN', model: 'Navigator L' }), ['NAVIGATOR'], { vocabOnly: true }), []);
+  assert.deepEqual(shorterNames(facts({ year: 2019, make: 'RAM', model: 'Promaster City', body: 'Cargo Van', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)' }), ['PROMASTER'], { vocabOnly: true }), []);
+  assert.deepEqual(shorterNames(facts({ year: 2026, make: 'TOYOTA', model: 'COROLLA CROSS' }), ['COROLLA'], { vocabOnly: true }), []);
+});
+
+test('a name of a longer vPIC model of the make is another vehicle: an Elantra "N Line" is not NHTSA\'s ELANTRA N', () => {
+  const nLine = { ...facts({ year: 2023, make: 'HYUNDAI', model: 'Elantra', trim: 'N Line', body: 'Sedan/Saloon', vtype: 'PASSENGER CAR' }), makeModels: ['Elantra', 'Elantra GT', 'Elantra N'] };
+  assert.deepEqual(longerVpicModels(nLine), [['ELANTRA', 'GT'], ['ELANTRA', 'N']]);
+  // a longer model by a vocabulary word only is a version the qualifier rules judge: NHTSA's BOLT EV for a 2027 "Bolt"
+  const bolt = { ...facts({ year: 2027, make: 'CHEVROLET', model: 'Bolt', trim: 'LT', vtype: 'PASSENGER CAR', fuel: 'Electric', ev: 'BEV (Battery Electric Vehicle)' }), makeModels: ['Bolt', 'Bolt EV', 'Bolt EUV'] };
+  assert.deepEqual(longerVpicModels(bolt), [['BOLT', 'EUV']]);
+  const r = resolveNames(nLine, ['ELANTRA', 'ELANTRA HYBRID', 'ELANTRA N']);
+  assert.deepEqual([r.match, r.names, r.rule], ['exact', ['ELANTRA'], 'decoded_name']);
+  const n = { ...facts({ year: 2023, make: 'HYUNDAI', model: 'Elantra N', trim: 'N', body: 'Sedan/Saloon', vtype: 'PASSENGER CAR' }), makeModels: ['Elantra', 'Elantra GT', 'Elantra N'] };
+  assert.deepEqual(resolveNames(n, ['ELANTRA', 'ELANTRA HYBRID', 'ELANTRA N']).names, ['ELANTRA N']);
 });
