@@ -30,6 +30,7 @@ import { validateDecodeCorrection, insertDecodeCorrection, listDecodeCorrections
 import { readFile } from 'node:fs/promises';
 import { createToolRegistry } from './lib/mcp/index.mjs';
 import { VERSION } from './lib/version.mjs';
+import { health } from './lib/health.mjs';
 
 const { JWT_SECRET, ADMIN_KEY } = loadRuntimeSecrets();
 const { createMcpServer, toolCatalog, toolNames: MCP_TOOL_NAMES } = createToolRegistry({ db, JWT_SECRET });
@@ -721,6 +722,11 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
     res.json({ status: 'ok' });
   });
 
+  // For an outside uptime monitor: version and each local data file's dates (lib/health.mjs). No per-request data.
+  app.get('/api/health', (req, res) => {
+    try { res.setHeader('Cache-Control', 'no-store'); res.json(health()); } catch (err) { safeError(res, err); }
+  });
+
   // ======== Observability API (admin-only, secured by ADMIN_KEY) ========
 
   function adminAuth(req, res, next) {
@@ -859,6 +865,12 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
       db_size_mb: (() => { try { const s = db.prepare("SELECT page_count * page_size as size FROM pragma_page_count(), pragma_page_size()").get(); return Math.round(s.size / 1048576 * 100) / 100; } catch { return 0; } })(),
     });
   });
+
+  // Pages people and directory crawlers ask for that live elsewhere (404s in the access log, November 2026).
+  const PAGE_REDIRECTS = { '/privacy-policy': '/privacy/', '/terms': '/terms/', '/docs': '/vin-decoder-api/', '/developers': '/vin-decoder-api/',
+    '/integrations': '/vin-decoder-api/', '/connect': '/vin-decoder-api/', '/about': '/' };
+  // Routes match with or without a trailing slash: '/terms/' itself is the page, not a redirect.
+  for (const [from, to] of Object.entries(PAGE_REDIRECTS)) app.get(from, (req, res, next) => (req.path === to ? next() : res.redirect(301, to)));
 
   // /api/decode/:vin -> redirect to /api/vin/:vin (common guess path)
   app.get("/api/decode/:vin", (req, res) => {

@@ -303,3 +303,17 @@ test('VIN recall status is links only through REST, reports, comparisons, MCP an
  }finally{await transport.close();}
  assert.equal((await req('/api/vin/invalid/recall-status')).status,400);
 });
+test('addresses people ask for redirect to the page that has it; /api/health gives the version and data dates only',async()=>{
+ for(const [from,to] of [['/privacy-policy','/privacy/'],['/terms','/terms/'],['/docs','/vin-decoder-api/'],['/developers','/vin-decoder-api/'],['/integrations','/vin-decoder-api/'],['/connect','/vin-decoder-api/'],['/about','/'],['/docs/','/vin-decoder-api/'],['/about/','/']]){
+  const r=await fetch(base+from,{redirect:'manual'});assert.equal(r.status,301,from);assert.equal(r.headers.get('location'),to,from);}
+ const terms=await fetch(base+'/terms/',{redirect:'manual'});assert.equal(terms.status,200);assert.match(await terms.text(),/<h1>Terms of Use<\/h1>/);
+ const res=await fetch(base+'/api/health');assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'no-store');
+ const h=await res.json(),{VERSION}=await import('../lib/version.mjs');
+ assert.deepEqual([h.status,h.server,h.version],['ok','vin-mcp',VERSION]);
+ assert.deepEqual(Object.keys(h.data),['vpic','recalls','recall_labels','complaints','ratings','communications','investigations','fueleconomy','tire_placards','epa_test_cars','theft_rates','aala','decode_evidence']);
+ // the stage has only the fixture tire placard file
+ assert.deepEqual([h.data.tire_placards.installed,h.data.tire_placards.refresh,h.data.tire_placards.source_date],[true,'by hand',null]);
+ assert.match(h.data.tire_placards.built_at,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+ assert.deepEqual([h.data.vpic.installed,h.data.vpic.refresh,h.data.fueleconomy.refresh],[false,'monthly','weekly']);
+ assert.doesNotMatch(JSON.stringify(h),/\/(opt|root|tmp|home|srv)\/|\.db\b|secret|token|ip"/i);
+});

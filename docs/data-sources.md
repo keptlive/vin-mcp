@@ -1,4 +1,4 @@
-# Data sources and coverage - v1.6.0
+# Data sources and coverage - v1.8.0
 
 Sources and implementation reviewed 24 October 2026. Public research requires no paid data
 provider. Hosting, maintenance and upstream availability remain operational considerations.
@@ -10,6 +10,64 @@ provider. Hosting, maintenance and upstream availability remain operational cons
 | [NHTSA recalls, complaints and ratings](https://www.nhtsa.gov/nhtsa-datasets-and-apis) | Model-year recall campaigns, owner complaints and 5-Star Safety Ratings, answered from local copies of NHTSA's daily flat files and a gentle crawl of NHTSA's APIs, with the live API as fallback ([details](nhtsa-local-data.md)) | Make, model and year, not VIN repair status; complaints are unverified owner reports. |
 | [NHTSA datasets](https://www.nhtsa.gov/nhtsa-datasets-and-apis) | Manufacturer communications and defect investigations | Dated local snapshots; model-year associations do not establish VIN applicability or repair completion. |
 | [Federal Reserve G.19](https://www.federalreserve.gov/releases/g19/20261007/) | New-car loan benchmark context | August 2026 observations from the October 7 release; manually refreshed, not a lender offer. |
+
+## Outside requests and the terms that allow them (28 November 2026)
+
+Every request mcp.vin's own machines can send outside, when, what it carries, the published terms or licence that
+allow it, and the credit the site shows. Terms were read on 18 November 2026 (notes:
+`/root/vin-mcp-research/source-terms-2026-11-18/NOTES.md`, not in git); quotes are from those pages. No request ever
+goes to a vehicle manufacturer: their terms forbid automated or commercial use (Ford, Nissan, Subaru, VW, JLR,
+GM and others, read 18 November), so the site only links to their recall pages. A visitor's address never reaches a
+data source: the server asks, not the browser (the one exception, Google Fonts, is at the end).
+
+**Web server, while answering a visitor** (192.210.135.200; each answer says where it came from in `data_source`)
+
+| Request | When | Sends | Terms or licence | Credit shown |
+| --- | --- | --- | --- | --- |
+| NHTSA vPIC API, `vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues(Extended\|Batch)` | Only when the local decoder cannot decode a VIN (`decode_source.fallback_reason`) | the VIN | Published for applications: "Users/Applications attempting to use vPIC APIs will be controlled by an automated traffic rate control mechanism" ([vpic.nhtsa.dot.gov/api](https://vpic.nhtsa.dot.gov/api/)). NHTSA: "Information presented on this web site is considered public information and may be distributed or copied." No NHTSA logo without permission. | "NHTSA" named as the source; not-affiliated statement |
+| NHTSA vPIC `GetCanadianVehicleSpecifications` | Research dimensions, the car sheet's size panel, and the tire-placard generation check | model year, make, model | Transport Canada's Canadian Vehicle Specifications under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada): use "for any lawful purpose", including commercial, if the source is acknowledged and the licence linked; no suggestion of official status | "Contains information licensed under the Open Government Licence - Canada." with the licence link (every answer, `lib/research.mjs` TC_LICENCE, and the research page) |
+| NHTSA API `api.nhtsa.gov`: `recalls/recallsByVehicle`, `complaints/complaintsByVehicle`, `SafetyRatings`, `products/vehicle/models` | Only as a fallback: a local copy missing, more than 7 days old (recalls, complaints) or 45 days (ratings), or without an answer for that vehicle (`data_source.fallback_reason`); `NHTSA_COMPLAINTS_FIRST=live` (off) | model year, make, model; never a VIN | NHTSA says this API "is being used by the dynamic search applications within the NHTSA.gov website" and "is NOT meant to be used by any other applications to perform bulk VIN lookups" ([api.nhtsa.gov](https://api.nhtsa.gov)). mcp.vin sends it no VIN at all, and only make/model/year questions its own copies cannot answer: that is why the local copies exist ([nhtsa-local-data.md](nhtsa-local-data.md)). | "NHTSA" named; not-affiliated statement |
+| FuelEconomy.gov web service, `www.fueleconomy.gov/ws/rest/fuelprices` | Research fuel prices (no bulk file found) | nothing | EPA data is public domain: data.gov lists fueleconomy.gov under the [EPA Data License](https://edg.epa.gov/EPA_Data_License.htm), "all data produced by the U.S EPA is by default in the public domain". The site's own notice ([ORNL disclaimer](https://fueleconomy.gov/feg/ORNL-disclaimer.htm)) says its documents "may be freely distributed and used for non-commercial, scientific and educational purposes" and bars attempts "to use the system for other than intended purposes"; the web service is published for developers ([fueleconomy.gov/feg/ws](https://www.fueleconomy.gov/feg/ws/)). Vehicle photos there belong to the makers and are not used. | "EPA FuelEconomy.gov" named; not-affiliated statement |
+| FuelEconomy.gov `ympg/shared/ympgVehicle/{id}` | Research owner-reported MPG (no bulk file found) | an EPA vehicle id | as above; fueleconomy.gov: "we cannot guarantee the accuracy of estimates provided by our users" (stated in the answer's scope) | as above |
+| FuelEconomy.gov `vehicle/menu/...`, `vehicle/{id}`, `vehicle/emissions/{id}` | Only as a fallback: the local EPA copy missing, older than 90 days, or without that id or model year (`data_source.fallback_reason`); the report's fuel matcher (`lib/epa.mjs`) when the copy is missing or has no rows for that year and make | model year, make, model, or an EPA id | as above | as above |
+| mcp.vin's dealer-listing index, `10.77.0.1:8791` (the storage server, over WireGuard) | The Price tab (`POST /api/market`) | VIN, model year, make, model, trim, ZIP, mileage | Our own server. The listings in it are collected from dealer websites by a separate crawler (not in this repo); its licence basis is **under review** (a separate terms check is running). | "Prices from public dealer listings" |
+| Federal Reserve G.19 | never: copied by hand into `lib/rate-benchmarks.mjs` | nothing | "information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source" ([disclaimer](https://www.federalreserve.gov/disclaimer.htm)) | "Federal Reserve Board, G.19 Consumer Credit" with the release link |
+
+**Build server, on a schedule** (storage 104.37.188.237, `scripts/nhtsa-build.sh`; each file is fetched only when it changed: a HEAD request, then a conditional GET)
+
+| Request | When | Terms or licence |
+| --- | --- | --- |
+| `static.nhtsa.gov/odi/ffdd/`: FLAT_RCL_PRE/POST_2010, FLAT_CMPL, FLAT_INV, seven TSBS_RECEIVED archives | daily 12:30 UTC | NHTSA public information (above), published for download on [nhtsa.gov/nhtsa-datasets-and-apis](https://www.nhtsa.gov/nhtsa-datasets-and-apis) |
+| `api.nhtsa.gov/recalls/campaignNumber` (one campaign per request, 1 s apart, at most 2,500 a day) | daily, after the files | the API above; per campaign, never a VIN |
+| `api.nhtsa.gov/SafetyRatings` crawl (current and next model years, about 2,200 requests, 1 s apart) | Sundays 05:00 UTC | the API above; no bulk file has what it answers (Safercar_data.csv lacks vehicle ids and variants) |
+| `vpic.nhtsa.dot.gov/downloads/vPICList_lite_YYYY_MM.plain.zip` | HEAD daily 06:10 UTC; download once a month | NHTSA public information; "Standalone vPIC Databases are available for download" (vPIC API page) |
+| `www.fueleconomy.gov/feg/epadata/vehicles.csv.zip`, `emissions.csv.zip` | Saturdays 08:20 UTC | EPA Data License, public domain (above) |
+
+**By hand, when a new edition appears** (run from a workstation): NHTSA's Part 583 (AALA) reports from nhtsa.gov
+(`import-aala.py`), EPA's Test Car List from epa.gov (`import-epa-test-cars.py`), the Final Theft Data notices from the
+Federal Register API (`import-theft-rates.py`; Federal Register documents are federal works, 17 U.S.C. 105), NHTSA
+test reports and photos from `nrd-static.nhtsa.dot.gov` and `static.nhtsa.gov/odi/ctr/` (the research pipeline behind
+`data-src/*.jsonl`; `build-nhtsa-photos.py` ran once). NHTSA's crash-test database is listed on data.gov as access
+level "public", rights "public".
+
+**Client names.** The 18 November notes found importers sending a desktop Chrome User-Agent; that was replaced on
+18 November (commit 2093c41, "Importers: honest client name"). Today the importers send `mcp.vin-importer/1.0
+(+https://mcp.vin)`; `nhtsa-build.sh` and the two crawlers send `nhtsa-data-sync/1.0` and `nhtsa-ratings-sync/1.0`
+(no contact address); `import-communications.py`, `import-investigations.py` and `import-recall-labels.py` send
+Python's default (`Python-urllib`); the server's own requests send Node's default.
+
+**The visitor's browser.** The article pages, `/examples/`, `/privacy/` and the 404 page load the Inter and JetBrains
+Mono typefaces from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`), which receives the visitor's IP
+address, the page address and the browser name; Google says the API "does not set or log cookies". The privacy page
+says so. The app page (`/`) loads nothing from another site. Links (manufacturer and NHTSA recall pages, dealer
+listings, fueleconomy.gov, NHTSA test reports) send nothing until the visitor follows them.
+
+**Bulk files for what is still asked live** (checked 28 November 2026): fueleconomy.gov's download page
+([download.shtml](https://www.fueleconomy.gov/feg/download.shtml), read once on 28 November) offers vehicles.csv (also
+as XML), the yearly guide files and the Green Vehicle Guide and SmartWay lists, but no file of fuel-price assumptions
+or owner-reported MPG, so those two stay live. Transport Canada publishes its Canadian Vehicle
+Specifications as CSV files on open.canada.ca (model years 2011-2023, record modified 9 December 2024), so a local
+copy of the dimensions is possible for those years; it is not built (newer years would still need the vPIC endpoint).
 
 The communication index has 5,834,958 vehicle/component association rows across seven
 received-date archives. This is not a count of unique bulletins. The optional compact layout
@@ -456,7 +514,11 @@ NHTSA's `complaintsByVehicle` sends a model year's whole list at once: 1-2 MB of
 - **Meaning.** These are the values of the one vehicle NHTSA tested, not of the decoded VIN.
   The owner's own door placard governs; it can differ by year, trim and tire size. No match
   within reach means not tested or not indexed, never zero (`reason: "no_close_match"`).
-  `available: false` means the index was not present.
+  `available: false` means the index was not present. The index holds cars, SUVs, pickups, minivans and vans
+  only (no motorcycle or trailer among its 1,242 placards, checked 28 November 2026), so a motorcycle, trailer or
+  off-road vehicle gets `available: true`, `reason: "no_close_match"` and no vehicles (or
+  `no_vehicle` when its decode has no model); for those the `note`, the car sheet and the Tires tab point to the
+  vehicle's tire information label and owner's manual instead of a door pillar (since 1.8.0).
 - **Corrections.** "Doesn't match your door placard?" on the sheet (screen only) posts the
   reader's own tire sizes, cold pressures and fuel tank (gal or L) with an optional note to
   `POST /api/placard-corrections` (5 a minute per address, validated, length-capped). Stored in

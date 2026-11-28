@@ -137,4 +137,9 @@ test('Tires tab: figures come from the closest NHTSA test vehicle, with the matc
   assert.match(two, /245\/40R19 98Y<\/b><small>front<\/small>[\s\S]*275\/35R19 &lt;100Y&gt;<\/b><small>rear/);
   assert.match(two, /1 other tested version lists different values below\./);
   assert.equal(T.quickHtml([]), '');                              // nothing tested: no figures, never a guess
+  assert.match(T.noneHtml({vehicle: {vehicle_type: 'PASSENGER CAR'}}), /placard on the driver’s door pillar/);
+  for (const type of ['MOTORCYCLE', 'TRAILER']) {                  // no door pillar: the label and the manual
+    assert.match(T.noneHtml({vehicle: {vehicle_type: type}}), /No tire values from an NHTSA test vehicle for this vehicle\. The sizes and pressures are on its tire information label and in the owner’s manual\./);
+    assert.doesNotMatch(T.noneHtml({vehicle: {vehicle_type: type}}), /door/);
+  }
 });

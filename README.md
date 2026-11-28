@@ -13,16 +13,20 @@
 
 ## What It Does
 
-Enter a 17-character VIN and get a comprehensive vehicle report by aggregating six free data sources into a single response:
+Enter a 17-character VIN and get one vehicle report built from free public data:
 
 | Source | Data Provided |
 |--------|--------------|
-| **NHTSA vPIC** | Make, model, year, trim, body class, engine specs, transmission, drive type, weight, plant info, 140+ decoded fields |
+| **NHTSA vPIC** | Make, model, year, trim, body class, engine specs, transmission, drive type, weight, plant info, 140+ decoded fields; decoded by mcp.vin's copy of NHTSA's decoder on NHTSA's monthly database |
 | **NHTSA Recalls** | Model-year recall campaigns with component, summary, consequence, and remedy; not VIN repair status |
-| **NHTSA Complaints** | Consumer complaints with crash, fire, injury, and death statistics |
+| **NHTSA Complaints** | Owner complaints with crash, fire, injury and death counts |
 | **NHTSA Safety Ratings** | NCAP star ratings for overall, frontal, side, and rollover crash tests |
 | **EPA Fuel Economy** | City/highway/combined MPG, annual fuel cost, CO2 emissions, EV range and charge time |
 | **NHTSA Vehicle Crash Test Database** | Photos of a vehicle NHTSA tested (same make, model, body style and generation): before the test and after NHTSA's crash tests. Never the decoded vehicle and never stock photos; mcp.vin serves resized copies itself |
+| **NHTSA test reports** | Tire size, cold pressures, fuel tank, payload and weights of the closest vehicle NHTSA tested; never this VIN's own values |
+| **Dealer listings** (mcp.vin's own index) | Price tab: dealer asking prices and cars for sale for the model |
+
+Decodes, recalls, complaints, safety ratings and fuel economy are served from mcp.vin's own dated copies of NHTSA's and EPA's public files, refreshed on a schedule ([local NHTSA data](docs/nhtsa-local-data.md)); the live NHTSA and EPA services are only a fallback, and each answer's `data_source` says which answered. mcp.vin never asks a vehicle manufacturer about a VIN.
 
 Additionally, VIN validation (checksum, WMI country/manufacturer decode, model year) is computed locally with zero API calls.
 
@@ -104,7 +108,7 @@ Account tools require the user's website login token. Public lookup tools requir
 | `decode_vin` | Full VIN decode with specs, recalls, complaints, safety ratings, fuel economy, and NHTSA test-vehicle photos | `{ vin: string }` |
 | `validate_vin` | Quick local validation -- checksum, WMI country/manufacturer, model year. No external API calls | `{ vin: string }` |
 | `lookup_recalls` | Look up recalls by VIN or by make/model/year | `{ vin?: string, make?: string, model?: string, year?: number }` |
-| `batch_decode` | Decode up to 50 VINs in a single request via NHTSA batch API | `{ vins: string[] }` |
+| `batch_decode` | Decode up to 50 VINs in one request (local decoder; NHTSA's batch API only for VINs it cannot decode) | `{ vins: string[] }` |
 
 ---
 
@@ -115,7 +119,7 @@ All endpoints are available at `https://mcp.vin` or on your self-hosted instance
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api/tools` | Grouped MCP tool directory |
-| `GET` | `/api/vin/:vin` | Full decode -- all 6 sources aggregated |
+| `GET` | `/api/vin/:vin` | Full report |
 | `GET` | `/api/vin/:vin/validate` | Quick checksum and format validation |
 | `GET` | `/api/vin/:vin/recalls` | Recall data only |
 | `GET` | `/api/vin/:vin/complaints` | Consumer complaints only |
@@ -123,6 +127,7 @@ All endpoints are available at `https://mcp.vin` or on your self-hosted instance
 | `GET` | `/api/vin/:vin/fuel` | EPA fuel economy only |
 | `GET` | `/api/vin/:vin/photo` | Redirects (302) to the first photo of NHTSA's test car, before the test; 404 when no tested vehicle matches |
 | `POST` | `/api/batch` | Batch decode (body: `{ "vins": ["VIN1", "VIN2", ...] }`, max 50) |
+| `GET` | `/api/health` | Uptime check: status, version and each local data file's date |
 
 Rate limits: 30 requests/minute per IP for most endpoints, 60/minute for validation and photos, 5/minute for batch.
 
@@ -186,6 +191,9 @@ The server starts in HTTP mode with:
 - REST API at `http://localhost:3200/api/vin/{vin}`
 - MCP endpoint at `http://localhost:3200/mcp`
 
+The data files (`data/*.db`) are not in git. Without them, decodes, recalls, complaints, safety ratings and fuel economy
+use NHTSA's and EPA's live APIs, and the other indexes answer `available: false`.
+
 For stdio mode (Claude Code integration without a web server):
 
 ```bash
@@ -225,8 +233,8 @@ The letters I, O, and Q are never used in VINs to avoid confusion with 1, 0, and
 - **Server:** Express 5
 - **MCP SDK:** `@modelcontextprotocol/sdk` with stdio and Streamable HTTP transports
 - **Frontend:** Vanilla HTML, CSS, and JavaScript
-- **Caching:** In-memory LRU with TTL (1h for decodes, 6h for recalls, 24h for ratings and fuel data)
-- **External dependencies:** Zero API keys required -- all data sources are free public APIs
+- **Caching:** In-memory LRU with TTL (1h for reports, 6h for recalls and complaints, 24h for ratings and fuel data; a few minutes for live-fallback and failed answers; dropped when a data file is replaced)
+- **External dependencies:** No API keys; mcp.vin's own copies of public NHTSA and EPA files, the live public APIs as fallback
 
 ---
 
@@ -263,14 +271,14 @@ NHTSA updates the flat files daily; `scripts/nhtsa-build.sh odi` rebuilds the in
 Recalls, complaints and 5-Star Safety Ratings are answered from local copies of NHTSA's public data when they are
 installed (`data/nhtsa-recalls.db`, about 80 MB; `data/nhtsa-complaints.db`, about 1.7 GB; `data/nhtsa-ratings.db`),
 with NHTSA's live API as the fallback; each answer's `data_source` says which. Every NHTSA-derived file (these three,
-the recall label, investigation and bulletin indexes and `vpic.db`) is rebuilt on the build server when NHTSA changes
-its source (`scripts/nhtsa-build.sh`), gated, and pulled and swapped in by the web server (`scripts/nhtsa-install.py`),
+the recall label, investigation and bulletin indexes and `vpic.db`) and EPA's `data/fueleconomy.db` is rebuilt on the
+build server when its source changes (`scripts/nhtsa-build.sh`), gated, and pulled and swapped in by the web server (`scripts/nhtsa-install.py`),
 with a freshness check that mails the owner (`scripts/nhtsa_datasets.py check`); `deploy/systemd/` holds the timers,
 not installed by default. See [local NHTSA data](docs/nhtsa-local-data.md).
 The standard bulletin index needs about 3.4 GB plus archives. To reduce storage without
 changing the API, run `python3 scripts/compact-communications.py data/communications.db data/communications-compact.db`.
 The compact target is a separate file, verified row for row; deploy it under the name
-`data/communications.db`. Never overwrite account data. No automatic source refresh is configured.
+`data/communications.db`. Never overwrite account data.
 
 With the server and indexes running, `node scripts/research-smoke.mjs` verifies real sources,
 pagination and MCP; set `VIN_BASE_URL` to select a server.

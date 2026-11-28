@@ -119,6 +119,6 @@
     "400": "invalid input",
     "429": "rate limit",
     "502": "public upstream unavailable",
-    "503": "communications dataset not installed"
+    "503": "a local dataset is not installed"
   }
 }
