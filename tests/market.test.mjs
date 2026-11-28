@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {market, marketQuery} from '../lib/market.mjs';
+import {market, marketQuery, marketForVehicle} from '../lib/market.mjs';
 import {InputError} from '../lib/research.mjs';
 
 const answer = {ok: true, as_of: '2026-11-18', year: 2021, make: 'Honda', model: 'CR-V', zip: '10520', notes: [], mode: 'used',
@@ -137,4 +137,24 @@ test('Tires tab: figures come from the closest NHTSA test vehicle, with the matc
   assert.match(two, /245\/40R19 98Y<\/b><small>front<\/small>[\s\S]*275\/35R19 &lt;100Y&gt;<\/b><small>rear/);
   assert.match(two, /1 other tested version lists different values below\./);
   assert.equal(T.quickHtml([]), '');                              // nothing tested: no figures, never a guess
+});
+
+test('marketForVehicle: one entry for a decoded vehicle; sends vPIC\'s Series so the service can match the same series', async () => {
+  let asked;
+  const fetchImpl = async url => { asked = url; return {ok: true, json: async () => ({...answer, match: 'vin_decoded', series: '1500'})}; };
+  // 1GCUYHEL5LZ149340 as decoded: vPIC model "Silverado", Series "1500" (dealers list it as "Silverado 1500")
+  const decoded = {vin: '1GCUYHEL5LZ149340', vehicle: {year: 2020, make: 'CHEVROLET', model: 'Silverado', trim: 'High Country'},
+    raw: {Series: '1500', Series2: '', Trim: 'High Country', BodyCabType: 'Crew/Super Crew/Crew Max'}};
+  const r = await marketForVehicle(decoded, {zip: '10520', miles: 41000}, {base: 'http://price.test', fetchImpl});
+  assert.equal(r.match, 'vin_decoded');
+  assert.equal(asked, 'http://price.test/market?year=2020&make=CHEVROLET&model=Silverado&trim=High+Country&vin=1GCUYHEL5LZ149340&zip=10520&miles=41000&series=1500');
+  await marketForVehicle({vehicle: {year: 2026, make: 'TOYOTA', model: 'Supra'}}, {}, {base: 'http://price.test', fetchImpl});
+  assert.equal(asked, 'http://price.test/market?year=2026&make=TOYOTA&model=Supra');
+  await assert.rejects(marketForVehicle(decoded, {zip: '1052'}, {base: 'http://price.test', fetchImpl}), InputError);
+  assert.deepEqual(await marketForVehicle(decoded, {}, {base: 'off', fetchImpl}), {ok: false, reason: 'unavailable'});
+});
+
+test('price notes: other_series is said in words; unknown codes say nothing', () => {
+  const src = readFileSync(new URL('../public/market.js', import.meta.url), 'utf8');
+  assert.match(src, /code === 'other_series'\) out\.push\('Few cars of this exact series for sale: other series of the model included\.'\)/);
 });

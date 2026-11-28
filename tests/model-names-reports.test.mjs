@@ -1,0 +1,126 @@
+// lib/reports.mjs with resolved NHTSA names (lib/model-names.mjs): exact names merged and disclosed, "one of these"
+// answers with an unknown (null) count, general names kept apart, the rated version that fits the VIN. Live answers
+// are stubbed; no network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { modelYearRecalls, modelYearComplaints, chooseRatingVariant } from '../lib/reports.mjs';
+import { recallCache, complaintCache } from '../lib/cache.mjs';
+import { vinNameFacts } from '../lib/model-names.mjs';
+
+const CAMPAIGNS = {
+  'SILVERADO 1500': [['20V001000', '01/02/2020'], ['20V002000', '03/04/2020']],
+  SILVERADO: [['20V003000', '05/06/2020']],
+  'SILVERADO 2500': [['20V004000', '07/08/2020']],
+  'F-150 REGULAR CAB': [['15V100000', '01/02/2015']],
+  'F-150 SUPERCAB': [['15V100000', '01/02/2015'], ['15V200000', '02/02/2015']],
+};
+const COMPLAINTS = { 'WRANGLER 4XE': 2, WRANGLER: 40, 'SUBURBAN 1500': 3, SUBURBAN: 5 };
+
+function stub() {
+  const original = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async url => {
+    const u = new URL(String(url));
+    asked.push(u.pathname + ' ' + (u.searchParams.get('model') || ''));
+    const model = (u.searchParams.get('model') || '').toUpperCase();
+    if (u.pathname.endsWith('/products/vehicle/models')) {
+      return Response.json({ results: ['SILVERADO', 'SILVERADO 1500', 'SILVERADO 2500', 'F-150 REGULAR CAB', 'F-150 SUPERCAB'].map(model => ({ model })) });
+    }
+    if (u.pathname.endsWith('/recallsByVehicle')) {
+      const rows = (CAMPAIGNS[model] || []).map(([n, d]) => ({ NHTSACampaignNumber: n, Component: 'X', ReportReceivedDate: d, Summary: 's', Make: 'M', Model: model }));
+      return Response.json({ Count: rows.length, results: rows });
+    }
+    if (u.pathname.endsWith('/complaintsByVehicle')) {
+      const rows = Array.from({ length: COMPLAINTS[model] || 0 }, (_, i) => ({ odiNumber: `${model}-${i}`, components: 'ENGINE', summary: 's', dateComplaintFiled: '01/02/2024', crash: false, fire: false, numberOfInjuries: 0, numberOfDeaths: 0 }));
+      return Response.json({ count: rows.length, results: rows });
+    }
+    return Response.json({ results: [] });
+  };
+  return { asked, restore: () => { globalThis.fetch = original; recallCache.clear(); complaintCache.clear(); } };
+}
+
+const exact = (names, extra = {}) => ({ match: 'exact', names, general: [], rule: 'model_series', rules: ['model_series'], basis: ['1500 (the VIN\'s series)'], unknown: [],
+  note: `Filed as ${names.join(' and ')} by NHTSA's recall data: 1500 (the VIN's series).`, decoded_model: 'Silverado', ...extra });
+
+test('recalls under the resolved name: counted, disclosed in one line, and never also listed as related', async () => {
+  const s = stub();
+  try {
+    const r = await modelYearRecalls('CHEVROLET', 'Silverado', 2020, exact(['SILVERADO 1500'], { general: ['SILVERADO'] }));
+    assert.equal(r.count, 2);
+    assert.deepEqual(r.recalls.map(c => c.campaign_number), ['20V002000', '20V001000']);
+    assert.deepEqual([r.name_resolution.match, r.name_resolution.source_names, r.name_resolution.decoded_model], ['exact', ['SILVERADO 1500'], 'Silverado']);
+    assert.match(r.count_note, /^Filed as SILVERADO 1500 by NHTSA's recall data/);
+    assert.match(r.count_note, /under SILVERADO 1500, NHTSA's name for this vehicle/);
+    const related = r.related_models.models.map(m => [m.nhtsa_model, m.match]);
+    assert.deepEqual(related, [['SILVERADO', 'general_name'], ['SILVERADO 2500', 'longer_name']]);   // 2500: may or may not apply
+    assert.ok(!s.asked.includes('/recalls/recallsByVehicle Silverado'), 'the decoded name is not looked up when a resolved name stands for it');
+  } finally { s.restore(); }
+});
+
+test('"one of these": the count is unknown (null), never zero, with each possible name\'s campaigns', async () => {
+  const s = stub();
+  try {
+    const names = { match: 'candidates', names: ['F-150 REGULAR CAB', 'F-150 SUPERCAB'], general: [], rule: 'one_of', rules: [], basis: [], unknown: ['cab'],
+      note: 'The VIN decode does not give the cab: NHTSA\'s recall data files this vehicle as one of F-150 REGULAR CAB, F-150 SUPERCAB.', decoded_model: 'F-150' };
+    const r = await modelYearRecalls('FORD', 'F-150', 2015, names);
+    assert.equal(r.count, null);
+    assert.equal(r.exact_count, 0);
+    assert.deepEqual(r.candidates.map(c => [c.nhtsa_model, c.count]), [['F-150 REGULAR CAB', 1], ['F-150 SUPERCAB', 2]]);
+    assert.equal(r.name_resolution.match, 'one_of');
+    assert.match(r.count_note, /does not give the cab.*Campaigns: F-150 REGULAR CAB 1, F-150 SUPERCAB 2\. Not VIN repair status\./);
+    assert.ok(!r.related_models.models.some(m => /F-150 (REGULAR CAB|SUPERCAB)/.test(m.nhtsa_model)), 'candidates are not related names');
+  } finally { s.restore(); }
+});
+
+test('without a resolution the old lookup is unchanged: the decoded name, no name_resolution', async () => {
+  const s = stub();
+  try {
+    const r = await modelYearRecalls('CHEVROLET', 'Silverado', 2020, null);
+    assert.equal(r.count, 1);
+    assert.equal(r.name_resolution, undefined);
+    assert.ok(r.related_models.models.some(m => m.nhtsa_model === 'SILVERADO 1500' && m.match === 'longer_name'));
+  } finally { s.restore(); }
+});
+
+test('complaints: the resolved name counts; the general name is reported apart, not added', async () => {
+  const s = stub();
+  try {
+    const names = { match: 'exact', names: ['WRANGLER 4XE'], general: ['WRANGLER'], rule: 'model_powertrain', rules: ['model_powertrain'], basis: ['4XE (the VIN\'s powertrain)'], unknown: [],
+      note: 'Filed as WRANGLER 4XE by NHTSA\'s complaint data: 4XE (the VIN\'s powertrain).', decoded_model: 'Wrangler' };
+    const c = await modelYearComplaints('JEEP', 'Wrangler', 2021, names);
+    assert.equal(c.count, 2);
+    assert.equal(c.name_resolution.source_names[0], 'WRANGLER 4XE');
+    assert.deepEqual(c.related_names, [{ nhtsa_model: 'WRANGLER', count: 40, match: 'general_name' }]);
+    assert.match(c.related_note, /40 complaints under WRANGLER, the model's general name.*not counted here/);
+  } finally { s.restore(); }
+});
+
+test('the rated version that fits the VIN leads; unknown details say "one of"; none fitting says so', () => {
+  const v = (id, description, overall) => ({ vehicle_id: id, description, overall, frontal_driver: overall });
+  const ratings = { rated: true, overall: 4, variants: [v(1, '2020 Chevrolet Silverado 1500 PU/RC 2WD', 4), v(2, '2020 Chevrolet Silverado 1500 PU/CC 4WD', 5)] };
+  const d = cab => ({ vehicle: { year: 2020, make: 'CHEVROLET', model: 'Silverado', body_class: 'Pickup', vehicle_type: 'TRUCK' }, engine: { fuel_type: 'Gasoline' },
+    transmission: { drive_type: '4WD/4-Wheel Drive/4x4' }, dimensions: {}, raw: { Series: '1500', BodyCabType: cab } });
+  const crew = chooseRatingVariant(ratings, vinNameFacts(d('Crew/Super Crew/Crew Max')));
+  assert.deepEqual([crew.overall, crew.variants[0].vehicle_id, crew.variant_match.match], [5, 2, 'exact']);
+  const both = { rated: true, overall: 5, variants: [v(1, '2020 Chevrolet Silverado 1500 PU/CC 4WD', 5), v(2, '2020 Chevrolet Silverado 1500 PU/RC 4WD', 4)] };
+  const nocab = chooseRatingVariant(both, vinNameFacts(d(undefined)));
+  assert.equal(nocab.variant_match.match, 'one_of');
+  assert.match(nocab.variant_match.note, /does not give the cab: this is one of 2 rated versions/);
+  const twoWd = { rated: true, overall: 4, variants: [v(1, '2020 Chevrolet Silverado 1500 PU/RC 2WD', 4)] };
+  const none = chooseRatingVariant(twoWd, vinNameFacts(d('Crew/Super Crew/Crew Max')));
+  assert.equal(none.variant_match.match, 'none_fit');
+  assert.match(none.variant_match.note, /None of NHTSA's 1 rated version matches/);
+});
+
+test('complaints under two names of the same vehicle are one list, counted once each', async () => {
+  const s = stub();
+  try {
+    const names = { match: 'exact', names: ['SUBURBAN 1500', 'SUBURBAN'], general: [], rule: 'model_series', rules: ['model_series', 'only_weight_series'], basis: [], unknown: [],
+      note: 'Filed as SUBURBAN 1500 and SUBURBAN by NHTSA\'s complaint data.', decoded_model: 'Suburban' };
+    const c = await modelYearComplaints('CHEVROLET', 'Suburban', 2023, names);
+    assert.equal(c.count, 8);
+    assert.equal(c.complaints.length, 8);
+    assert.deepEqual([...new Set(c.complaints.map(x => x.nhtsa_model))].sort(), ['SUBURBAN', 'SUBURBAN 1500']);
+    assert.equal(c.related_names, undefined);
+  } finally { s.restore(); }
+});

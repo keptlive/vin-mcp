@@ -24,9 +24,9 @@ Model-year recall campaigns are not a VIN's repair status. mcp.vin does not chec
 | Source | Data Provided |
 |--------|--------------|
 | NHTSA vPIC | Make, model, year, trim, body class, engine specs, transmission, drive type, weight, plant info, 140+ decoded fields. Decoded by mcp.vin's copy of NHTSA's decoder on NHTSA's monthly vPIC database (release named in `decode_source`), with reviewed fixes of NHTSA's rules where they are wrong; NHTSA's live API only as a fallback |
-| NHTSA Recalls | Model-year campaigns with component, summary, consequence, and remedy for the exact model name; campaigns NHTSA files under related model names (hybrid, spelling, family names) listed separately in related_models as may or may not apply; manufacturer build-date range per campaign (manufactured_from, manufactured_to) and campaign units affected from NHTSA's recall flat file; not VIN repair status |
-| NHTSA Complaints | Consumer complaints with crash, fire, injury, and death statistics |
-| NHTSA Safety Ratings | NCAP star ratings for overall, frontal, side, and rollover crash tests |
+| NHTSA Recalls | Model-year campaigns with component, summary, consequence, and remedy under NHTSA's name for this vehicle (`name_resolution`: vPIC "Silverado" with Series 1500 is NHTSA's "SILVERADO 1500"; when the VIN does not give the cab, drive or powertrain that tells NHTSA's names apart, `count` is null and `candidates` lists each possible name with its campaigns); campaigns NHTSA files under related model names (hybrid, spelling, family names) listed separately in related_models as may or may not apply; manufacturer build-date range per campaign (manufactured_from, manufactured_to) and campaign units affected from NHTSA's recall flat file; not VIN repair status |
+| NHTSA Complaints | Consumer complaints with crash, fire, injury, and death statistics, under NHTSA's name for this vehicle (`name_resolution`, `candidates` with a null `count` as for recalls; complaints under the model's general name in `related_names`, never counted) |
+| NHTSA Safety Ratings | NCAP star ratings for overall, frontal, side, and rollover crash tests, under NHTSA's name for this vehicle (`name_resolution`; `candidates` when the VIN does not pin one); the rated version that fits the VIN's cab, drive and body first, with `variant_match` (exact, one_of, none_fit, only_version) |
 | EPA Fuel Economy | City/highway/combined MPG, annual fuel cost, CO2 emissions, EV range and charge time |
 | EPA Test Car List | epa_test_vehicles: rated horsepower, transmission, tested axle ratios, test weight and test group of the manufacturer's EPA certification test vehicles for the engine family (1998-2026); matched by EPA test group, otherwise labelled closest test configuration with match_basis; not this car's build |
 | NHTSA Part 583 (AALA) reports | parts_content: for model years 2020-2027, the carline's US/Canadian parts content, other major source countries, final assembly, engine and transmission origin as manufacturers report them; every fitting version listed; carline-level, never this car |
@@ -109,7 +109,7 @@ Returns NHTSA recall data for the decoded vehicle.
 Parameters:
 - `vin` (path, required): 17-character VIN
 
-Response: Array of recall objects with campaign_number, component, summary, consequence, remedy, report_date, manufactured_from, manufactured_to (manufacturer build-date range from the recall flat file; null when not filed)
+Response: Array of recall objects with campaign_number, component, summary, consequence, remedy, report_date, manufactured_from, manufactured_to (manufacturer build-date range from the recall flat file; null when not filed). Optional `name_resolution` {match: exact|one_of, decoded_model, source_names, rule, basis, note} when NHTSA files the vehicle under another name than vPIC's; with match one_of, `count` is null (unknown, not zero) and `candidates` lists each possible NHTSA name with its count and campaigns
 
 Rate limit: 30 requests/minute per IP
 
@@ -120,7 +120,7 @@ Returns NHTSA consumer complaints for the decoded vehicle: every complaint for t
 Parameters:
 - `vin` (path, required): 17-character VIN
 
-Response: Count, complaints array, summary object with crash/fire/injury/death totals
+Response: Count, complaints array, summary object with crash/fire/injury/death totals. Optional `name_resolution` and `candidates` (count null) as for recalls; `related_names` and `related_note`: complaints under the model's general name (such as WRANGLER for a Wrangler 4xe), not counted
 
 Rate limit: 30 requests/minute per IP
 
@@ -131,7 +131,7 @@ Returns NHTSA NCAP 5-star safety ratings for the decoded vehicle.
 Parameters:
 - `vin` (path, required): 17-character VIN
 
-Response: Rated boolean, overall/frontal/side/rollover star ratings (1-5), complaint and investigation counts
+Response: Rated boolean, overall/frontal/side/rollover star ratings (1-5), complaint and investigation counts. `variant_match` says which rated version leads (the one fitting the VIN's cab, drive, body and powertrain); optional `name_resolution`, and `candidates` (each possible NHTSA name's overall rating) when the VIN does not pin one
 
 Rate limit: 30 requests/minute per IP
 

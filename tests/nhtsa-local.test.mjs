@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { getRecalls, getComplaints, getSafetyRatings, getRelatedModelRecalls } from '../lib/nhtsa.mjs';
-import { closeNhtsaLocal, localDataFallbackReason, STALE_DAYS } from '../lib/nhtsa-local.mjs';
+import { closeNhtsaLocal, localDataFallbackReason, localComplaintModels, localRatingModels, STALE_DAYS } from '../lib/nhtsa-local.mjs';
+import { nhtsaSourceNames } from '../lib/source-names.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 let dir, files;
@@ -206,4 +207,24 @@ test('the refresh can check a new file through the site code: lookups take anoth
     assert.ok(r.checks.length > 0 || r.error, name);
   }
   assert.equal(runChecks('nope', absent).ok, false);
+});
+
+test('the names each local copy lists for a make and year, and a VIN resolved among them (lib/source-names.mjs)', () => {
+  assert.deepEqual(localComplaintModels('honda', 2024, { file: files.complaints }).models, ['CR-V']);
+  assert.deepEqual(localComplaintModels('HONDA', 1999, { file: files.complaints }).models, []);
+  assert.deepEqual(localRatingModels('HONDA', 2024, { file: files.ratings }).models, ['CR-V', 'PILOT']);
+  const opts = { recalls: { file: files.recalls }, complaints: { file: files.complaints }, ratings: { file: files.ratings }, now: NOW };
+  const hybrid = { vehicle: { year: 2024, make: 'HONDA', model: 'CR-V', body_class: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)' },
+    engine: { fuel_type: 'Gasoline', ev_type: 'Strong HEV (Hybrid Electric Vehicle)' }, transmission: {}, dimensions: {}, raw: {} };
+  const n = nhtsaSourceNames(hybrid, opts);
+  assert.deepEqual([n.recalls.match, n.recalls.names, n.recalls.general, n.recalls.rule], ['exact', ['CR-V HYBRID'], ['CR-V'], 'model_powertrain']);
+  assert.deepEqual([n.complaints.match, n.complaints.rule], ['exact', 'decoded_name']);   // the complaints list has no hybrid name
+  assert.deepEqual(n.ratings.names, ['CR-V']);
+  // a year with nothing listed: the name from the years either side, said as such
+  const y25 = nhtsaSourceNames({ ...hybrid, vehicle: { ...hybrid.vehicle, year: 2025 } }, opts);
+  assert.deepEqual([y25.recalls.names, y25.recalls.nearby_years], [['CR-V HYBRID'], true]);
+  assert.match(y25.recalls.note, /in the model years either side .*nothing is listed under that name for 2025/);
+  // no local copy: no resolution, the lookups keep the decoded name
+  const off = nhtsaSourceNames(hybrid, { recalls: { file: join(dir, 'absent.db') }, complaints: { file: join(dir, 'absent.db') }, ratings: { file: join(dir, 'absent.db') }, now: NOW });
+  assert.deepEqual([off.recalls, off.complaints, off.ratings], [null, null, null]);
 });

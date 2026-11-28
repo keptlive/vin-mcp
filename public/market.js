@@ -44,6 +44,7 @@ const Market = (() => {
       else if (code === 'thin') out.push(`Only ${d.comparables} comparable ${d.comparables === 1 ? 'car' : 'cars'}: treat as a rough guide.`);
       else if (code === 'no_mileage_adjustment') out.push('Too few cars to adjust for mileage.');
       else if (code === 'similar_models') out.push(`Includes similar model names${d.models_used?.length ? ': ' + d.models_used.slice(0, 4).join(', ') : ''}.`);
+      else if (code === 'other_series') out.push('Few cars of this exact series for sale: other series of the model included.');
     }
     return out;
   }

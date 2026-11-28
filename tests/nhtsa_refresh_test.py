@@ -184,6 +184,9 @@ class CheckTest(Base):
         _, m1 = self.publish(20, 'a')
         inst.main(['pull'])
         now = nd.utcnow()
+        b = nd.read_json(self.pub / 'builder-status.json')   # the fixture's source date is fixed: keep it fresh against today
+        b['datasets']['toy']['source_modified'] = nd.iso(now)
+        nd.write_json(self.state / 'builder-status.json', b)
         self.assertEqual(self.topics(now), [])
         self.assertEqual(self.topics(now + datetime.timedelta(hours=7)), ['pull'])
         self.assertEqual(self.topics(now + datetime.timedelta(hours=47)), ['builder', 'pull'])

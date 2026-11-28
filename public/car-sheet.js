@@ -460,7 +460,9 @@ const CarSheet = (() => {
     const status = `<span class="sheet-screen-only">Not checked by mcp.vin. ${maker ? `<a href="${esc(s.manufacturer_lookup_url)}" target="_blank" rel="noopener">Check this VIN on ${esc(own)} recall page</a>${s.vin_prefilled ? '' : ' (enter the VIN there)'} · ` : ''}<a href="${esc(nhtsa)}" target="_blank" rel="noopener">Check on NHTSA</a>`
       + `<span class="sheet-source">mcp.vin shows the model year’s campaigns; only the maker or NHTSA can say whether this car’s repairs are done.</span></span>`
       + `<span class="sheet-print-only">Not checked by mcp.vin. Check at ${esc(where)}.</span>`;
-    const campaigns = !rec || rec.available === false || typeof rec.count !== 'number' ? 'Unknown (lookup unavailable)'
+    const oneOf = x => x.candidates.map(k => `${k.nhtsa_model}: ${fmt(k.count)}`).join('; ');
+    const campaigns = rec && rec.count === null && rec.candidates ? `Depends on the version, which the VIN does not give (${oneOf(rec)})`
+      : !rec || rec.available === false || typeof rec.count !== 'number' ? 'Unknown (lookup unavailable)'
       : `${fmt(rec.count)} for the ${name}`;
     const related = rec && rec.related_models && rec.related_models.available && rec.related_models.count > 0 ? ` (plus ${fmt(rec.related_models.count)} filed under related model names; they may not apply)` : '';
     const otherName = rec && rec.count === 0 && !related && (rec.related_campaigns_found === null || (rec.related_models && rec.related_models.decoded_name_in_recall_data === false))
@@ -468,10 +470,13 @@ const CarSheet = (() => {
     // Still arriving from NHTSA (complaints.pending): on screen it fills in by itself; on paper it was not loaded.
     const complaints = c && c.pending
       ? `<span class="pending-screen sheet-pending">Loading from NHTSA…</span><span class="pending-print">Unknown: NHTSA's list had not arrived when this sheet was printed.</span>`
-      : esc(!c || c.available === false || typeof c.count !== 'number'
+      : esc(c && c.count === null && c.candidates ? `Depends on the version, which the VIN does not give (${oneOf(c)})`
+        : !c || c.available === false || typeof c.count !== 'number'
         ? (c && c.reason === 'lookup_not_loaded' ? 'Unknown (could not be loaded here; reload the report)' : 'Unknown (lookup unavailable)')
         : `${fmt(c.count)} for this model year`);
-    const stars = rat.rated && num(rat.overall) ? `${rat.overall} of 5 stars overall` : rat.rated ? 'Rated, but no overall score published' : 'No NHTSA rating found';
+    const stars = rat.rated && num(rat.overall) ? `${rat.overall} of 5 stars overall` : rat.rated ? 'Rated, but no overall score published'
+      : rat.candidates && rat.candidates.length ? `Depends on the version, which the VIN does not give (${rat.candidates.map(k => `${k.nhtsa_model}: ${k.overall ? k.overall + ' of 5' : 'no overall score'}`).join('; ')})`
+      : 'No NHTSA rating found';
     const rows = [
       rowHtml('Model-year recall campaigns', `${esc(campaigns + related + otherName)}<span class="sheet-source">NHTSA campaigns for the make, model and year. Not this car’s repair status.</span>`),
       rowHtml('This VIN’s recall repairs', status),

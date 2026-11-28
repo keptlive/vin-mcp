@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {buildFixtureDb} from '../scripts/make-vpic-fixture.mjs';
 import {checkRuleFixes} from '../scripts/check-vpic-rule-fixes.mjs';
-import {decodeLocal, closeVpicLocal, LIVE_VALUE_KEYS, servedReason} from '../lib/vpic-local.mjs';
+import {decodeLocal, closeVpicLocal, LIVE_VALUE_KEYS, servedReason, vpicMakeModelNames} from '../lib/vpic-local.mjs';
 import {decodeVin, batchDecode, localFallbackReason, DECODE_SOURCE_LOCAL, DECODE_SOURCE_LIVE} from '../lib/nhtsa.mjs';
 import {checkDecode, checkedDecode, officialDecode, patternKey, PRECEDENCE} from '../lib/decode-checks.mjs';
 import {compactDecodeChecks, decodedFromReport} from '../lib/decode-report.mjs';
@@ -206,4 +206,11 @@ test('2020 Accent: test vehicles do not settle the transmission when EPA lists m
   r = checkDecode(d, {vin: ACCENT, evidence: evidence(ACCENT, [tvManual(1), tvManual(2)]), epa: both, owner: {transmission: 'cvt'}});
   assert.equal(field(r, 'transmission').basis, 'owner'); assert.equal(field(r, 'transmission').status, 'filled'); assert.equal(field(r, 'transmission').shown_value, 'cvt');
   assert.equal(checkedDecode(d, r).transmission.type, 'Continuously Variable Transmission (CVT)');
+});
+
+test('vpicMakeModelNames: vPIC\'s own model names of a make, any spelling of the make; [] without the dataset', () => {
+  assert.deepEqual(vpicMakeModelNames('TOYOTA', {file: DB}).sort(), ['Corolla', 'GR COROLLA']);
+  assert.deepEqual(vpicMakeModelNames('toyota', {file: DB}).sort(), ['Corolla', 'GR COROLLA']);
+  assert.deepEqual(vpicMakeModelNames('NO SUCH MAKE', {file: DB}), []);
+  assert.deepEqual(vpicMakeModelNames('TOYOTA', {file: join(dir, 'missing.db')}), []);
 });
