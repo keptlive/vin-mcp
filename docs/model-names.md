@@ -124,11 +124,11 @@ below are the other 2,500 (hold-out; 2,497 decode to a make, model and year), wi
 | Recalls: campaigns counted (specific + general names) | 54.9% (1,372) [54.0%] | 69.1% (1,726) [68.8%] |
 | Recalls: none counted, but a related name has campaigns | 13.9% (347) [14.0%] | 1.2% (29) [1.0%] |
 | Recalls: "one of these" shown | 0 | 0.9% (22) [0.7%] |
-| Recalls: the general name adds to the count | 0 | 3.8% (95; 18 as the only name) [3.0%] |
-| Recalls: headline count lower than main | - | 0 of 2,497 [0 of 2,500] |
+| Recalls: the general name adds to the count | 0 | 3.6% (90; 18 as the only name) [2.9%] |
+| Recalls: headline count lower than main | - | 2 of 2,497 [1 of 2,500]: electric versions, see below |
 | Complaints > 0 | 69.5% (1,736) [67.4%] | 83.6% (2,088) [82.2%] |
-| Complaints: the general name adds to the count | 0 | 5.6% (140; 17 as the only name) [5.0%] |
-| Complaints: headline count lower than main | - | 0 of 2,497 [0 of 2,500] |
+| Complaints: the general name adds to the count | 0 | 5.2% (129; 17 as the only name) [4.6%] |
+| Complaints: headline count lower than main | - | 7 of 2,497 [6 of 2,500]: electric versions, see below |
 | Rated, model year 2011 on | 61.6% (1,516 of 2,463) [61.8%] | 88.3% (2,175) [88.1%]; "one of these" 1.0% |
 | Fuel economy shown, light duty | 94.5% (2,173 of 2,299) [93.9%] | 94.5% (2,173) [94.0%] |
 | Complaint name = NHTSA's own label for that VIN pattern (1,254 VINs whose pattern has 3+ complaints, one label for 60%+) | 81.1% | 97.1% [96.4%] |
@@ -140,7 +140,11 @@ below are the other 2,500 (hold-out; 2,497 decode to a make, model and year), wi
 Headline counts: the first version of this change counted only the specific names and listed the plain name apart; its
 recall count was lower than main for 1.9% of the hold-out (47 VINs: a 2014 Silverado 1500 had 6 campaigns instead of
 14) and its complaint count for 3.3% (82: a 2020 RAV4 hybrid had 13 complaints instead of 646). Counting the general
-name brings both to 0 in either half; the recall count is higher than main for 16.8% and the complaint count for 19.2%.
+name brought both to 0 in either half. The battery-electric rule then moves the plain nameplate of an electric version
+to related: on main vPIC's "Equinox", "F-150" and "Blazer" looked up the combustion model's records, so those counts
+are now lower and the records sit in `related_models` (hold-out: 2 F-150 Lightning recall counts, 13 -> 11; 7 complaint
+counts: 4 Equinox EV, 89 -> 12; 2 F-150 Lightning, 428 -> 115; 1 Blazer EV, 35 -> 21). The recall count is higher than
+main for 16.6% and the complaint count for 18.9%.
 
 Fuel economy barely moves: the EPA matcher already read series, trim, drive and powertrain; the aliases add the
 renamed models (GR Supra, GTI). The remaining complaint-label differences are mostly owners filing a hybrid, 4xe or
@@ -173,9 +177,10 @@ model check fixed it (3 answers). The third draw, on the final code, found 0.
 The general name, hand-checked the same way (30 answers where it adds to the count, drawn twice from the hold-out):
 no general name that is not the vehicle's family. A first version of the guard let a 2023 Elantra with trim "N Line"
 take ELANTRA N (fixed by the longer-model rule above) and counted EQS 450+ as the family of EQS 450 4MATIC (fixed by
-the "+" rule). Judgement call, left as the rule says: the electric versions that share a name (Equinox EV, Blazer EV,
-F-150 Lightning: 16 hold-out answers) count the plain name's campaigns and complaints too; owners of those VIN patterns
-file 25 of 61, 29 of 102 and 16 of 92 complaints under the plain name.
+the "+" rule). Electric versions that share a nameplate (Equinox EV, Blazer EV, F-150 Lightning) no longer count the
+plain name (21 hold-out answers and 16 of the first half changed): Equinox EV complaints 101 -> 12 (89 related),
+Blazer EV 139 -> 78 (61), F-150 Lightning campaigns 24 -> 11 (13) and complaints 543 -> 115 (428). Owners of those VIN
+patterns do file 25 of 61, 29 of 102 and 16 of 92 complaints under the plain name; those are in the related list.
 
 Still missing after the change (hold-out): model year 2027 cars NHTSA has no complaints or ratings for yet (Equinox,
 Traverse, Acadia, Sentra, CX-5, Civic, K4); heavy-duty trucks and vans EPA does not rate and NHTSA rarely does
