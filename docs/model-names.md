@@ -4,12 +4,12 @@ The report decodes a VIN with NHTSA's vPIC and then looks up recalls, complaints
 prices by make, model and year. vPIC's model name often differs from the name each source files the same vehicle
 under, so matching on vPIC's name alone found nothing for some of the most common vehicles:
 
-| VIN | vPIC decode | Source's name | Before |
+| Vehicle (VIN) | vPIC decode | Source's name | Before |
 | --- | --- | --- | --- |
-| 1GCUYHEL5LZ149340 | 2020 Chevrolet Silverado, Series 1500 | NHTSA: SILVERADO 1500; dealers: Silverado 1500 | 0 recalls, 0 complaints, not rated; price from 32 cars |
-| 1FTEX1EP4FFD06976 | 2015 Ford F-150, SuperCab | 5-Star ratings: F-150 SUPERCAB (also F-150 REGULAR CAB, F-150 SUPER CREW) | not rated |
-| WZ1DB0G09TW077695 | 2026 Toyota Supra | EPA and dealers: GR Supra | no fuel economy; no comparable cars |
-| WVWVE7CDXTW300824 | 2026 Volkswagen Golf GTI | EPA: GTI | no fuel economy |
+| 2020 Silverado 1500 crew cab 4WD (dealer listing 1GCUYAEF2LZ114448) | 2020 Chevrolet Silverado, Series 1500 | NHTSA: SILVERADO 1500; dealers: Silverado 1500 | 0 recalls, 0 complaints, not rated |
+| 2015 F-150 SuperCab (1FTEX1EP4FFD06976, mcp.vin's examples page) | 2015 Ford F-150, SuperCab | 5-Star ratings: F-150 SUPERCAB (also F-150 REGULAR CAB, F-150 SUPER CREW) | not rated |
+| 2026 Supra (dealer listing WZ1DB0G01TW072071) | 2026 Toyota Supra | EPA and dealers: GR Supra | no fuel economy; no comparable cars |
+| 2026 Golf GTI (dealer listing WVW3E7CD0TW243024) | 2026 Volkswagen Golf GTI | EPA: GTI | no fuel economy |
 
 ## One resolution step (`lib/model-names.mjs`)
 
@@ -39,11 +39,25 @@ characters ("R/T", "1/2 Ton") and "w/" are part of one trim.
 
 Per source (NHTSA recalls, complaints, 5-Star ratings; EPA for renamed models; the price service by decoding listings):
 
-- **exact**: every qualifier of the name is pinned by the VIN. The most specific names win, by dimensions and then by
-  words ("SILVERADO 1500" over a plain "SILVERADO"; "911 CARRERA S" over "911 CARRERA" for a Carrera S); a name
-  passed over is a **general** name, shown as related ("may or may not apply").
-  Exception: a plain name passed over only for a weight series or duty stays exact when the year's list names no other
-  weight series or duty of the model (no "SUBURBAN 2500": every SUBURBAN listed is a 1500).
+- **exact** (the *specific* names): every qualifier of the name is pinned by the VIN. The most specific names win, by
+  dimensions and then by words ("SILVERADO 1500" over a plain "SILVERADO"; "911 CARRERA S" over "911 CARRERA" for a
+  Carrera S). Exception: a plain name passed over only for a weight series or duty stays exact when the year's list
+  names no other weight series or duty of the model (no "SUBURBAN 2500": every SUBURBAN listed is a 1500).
+- **general**: the vehicle's family name, which recalls and complaints count together with the specific names (see
+  below); ratings never do (they are per version). Either a plain name passed over for a more specific one (SILVERADO
+  beside SILVERADO 1500, RAV4 beside RAV4 HYBRID, GLC 300 beside GLC 300 4MATIC), or a source name that is the decoded
+  name without a qualifier the decode states (PROMASTER for a Promaster 2500, CR-V for a "CR-V Hybrid"). Guards: it must
+  be the leading words of a specific name; it must not be shorter than vPIC's own model name for the vehicle (COROLLA is
+  not the family of a COROLLA CROSS); with the specific name's next word it must not start another vPIC model of the
+  make and year by a word the vocabulary does not know; a sibling marked with "+" (EQS 450+ beside EQS 450 4MATIC) is not
+  the family. When nothing else matches, such a name is the general name alone (`general_only`); a shorter name that
+  leaves out a word the vocabulary does not know (NAVIGATOR for a Navigator L, IMPALA for an Impala Limited) counts only
+  when the source has never filed anything under the decoded name for the make.
+- **another vehicle**: a source name that starts with a longer vPIC model of the make and model year (vPIC's VIN
+  patterns for that year), by a word the vocabulary does not know, is never this vehicle's name: vPIC would have decoded
+  the VIN as that model. A 2023 Elantra with trim "N Line" is not NHTSA's ELANTRA N; a 2027 Bolt still matches BOLT EV
+  (EV is a vocabulary word, judged against the VIN); a 2018 Civic Si still matches CIVIC SI (vPIC's 2018 Honda patterns
+  decode no "Civic Si" model).
 - **version name**: a hybrid, plug-in or electric VIN and the one name of the year that states that powertrain: that
   name is the electric version even with words the VIN does not give ("F-150 (SUPER CREW) LIGHTNING BEV"), unless
   those words make another model of the make in vPIC's own model list: "COROLLA CROSS HYBRID" is not a Corolla hybrid.
@@ -65,13 +79,18 @@ evidence from the local copies; add one only with the same.
 
 ## Where it is used
 
-- **Recalls** (`modelYearRecalls`): campaigns under every exact name, merged and tagged with `nhtsa_model`;
-  `name_resolution` {match, decoded_model, source_names, rule, basis, note}; the note is shown in one line on the page.
-  The exact names are never listed again as related; general names are related with `match: "general_name"`. With
-  candidates, `count` is null, `exact_count` keeps the decoded-name count and `candidates` lists each name with its
-  campaigns; the page says "If it is X: n campaigns".
-- **Complaints** (`modelYearComplaints`): the same; complaints under a general name ("WRANGLER" for a Wrangler 4xe:
-  owners of the version often file there) are given apart in `related_names` and `related_note`, never counted.
+- **Recalls** (`modelYearRecalls`): `count` and `recalls` are the campaigns under the specific names plus those under
+  the general names, one per campaign number, each tagged `nhtsa_model` and `name_class` (`specific` or `general`);
+  `count_by_name` {specific: {names, count}, general: {names, count}} gives the split and `count_note` says it in one
+  line ("20 campaigns: 6 filed under SILVERADO 1500, 14 under SILVERADO (all versions)."). A general lookup that fails
+  leaves the specific count, with `general.count` null and the note saying so. `name_resolution` {match:
+  exact|one_of|general_only, decoded_model, source_names, rule, basis, general_names, note}. `related_models` lists
+  sibling versions and other related names only (SILVERADO 2500, hybrid or spelling names): "may or may not apply",
+  never counted, and never a specific or general name. With candidates, `count` is null, `exact_count` keeps the
+  decoded-name count and `candidates` lists each name with its campaigns; the page says "If it is X: n campaigns".
+- **Complaints** (`modelYearComplaints`): the same, by complaint number, with the crash/fire/injury/death summary over
+  the combined list (owners of a version often file under the plain name: 818 of 915 complaints from Wrangler 4xe VIN
+  patterns are filed under WRANGLER). The page and the car sheet show the split in one short line, values first.
 - **5-Star ratings** (`modelYearRatings`): the same, and the rated version that fits the VIN leads
   (`chooseRatingVariant`): `variant_match` is `exact`, `one_of` (fits, but the VIN does not give the cab, drive or
   powertrain that tells the versions apart; the note says whether they are all rated the same), `none_fit` (no
@@ -98,30 +117,48 @@ below are the other 2,500 (hold-out; 2,497 decode to a make, model and year), wi
 
 | Measure | main | this branch |
 | --- | --- | --- |
-| Recalls: campaigns under the exact name | 54.9% (1,372) [54.0%] | 68.4% (1,708) [68.3%] |
-| Recalls: none under the exact name, but a longer or series name has campaigns | 13.9% (347) [14.0%] | 1.9% (47) [1.5%] |
+| Recalls: campaigns counted (specific + general names) | 54.9% (1,372) [54.0%] | 69.1% (1,726) [68.8%] |
+| Recalls: none counted, but a related name has campaigns | 13.9% (347) [14.0%] | 1.2% (29) [1.0%] |
 | Recalls: "one of these" shown | 0 | 0.9% (22) [0.7%] |
-| Complaints > 0 | 69.5% (1,736) [67.4%] | 82.9% (2,071) [81.8%] |
+| Recalls: the general name adds to the count | 0 | 3.8% (95; 18 as the only name) [3.0%] |
+| Recalls: headline count lower than main | - | 0 of 2,497 [0 of 2,500] |
+| Complaints > 0 | 69.5% (1,736) [67.4%] | 83.6% (2,088) [82.2%] |
+| Complaints: the general name adds to the count | 0 | 5.6% (140; 17 as the only name) [5.0%] |
+| Complaints: headline count lower than main | - | 0 of 2,497 [0 of 2,500] |
 | Rated, model year 2011 on | 61.6% (1,516 of 2,463) [61.8%] | 88.3% (2,175) [88.1%]; "one of these" 1.0% |
 | Fuel economy shown, light duty | 94.5% (2,173 of 2,299) [93.9%] | 94.5% (2,173) [94.0%] |
-| Complaint name = NHTSA's own label for that VIN pattern (1,254 VINs whose pattern has 3+ complaints, one label for 60%+) | 81.1% | 97.0% [96.4%] |
+| Complaint name = NHTSA's own label for that VIN pattern (1,254 VINs whose pattern has 3+ complaints, one label for 60%+) | 81.1% | 97.1% [96.4%] |
 | Price: comparables returned | 99.8% [99.7%] | 99.9% [99.9%] |
 | Price: median comparables | 96 [100] | 147 [159] |
 | Price: listings shown whose own VIN decodes to the same make and model | 96.4% | 100.0% |
 | Price: same vPIC series, where both are known | 81.1% | 100.0% |
 
+Headline counts: the first version of this change counted only the specific names and listed the plain name apart; its
+recall count was lower than main for 1.9% of the hold-out (47 VINs: a 2014 Silverado 1500 had 6 campaigns instead of
+14) and its complaint count for 3.3% (82: a 2020 RAV4 hybrid had 13 complaints instead of 646). Counting the general
+name brings both to 0 in either half; the recall count is higher than main for 16.8% and the complaint count for 19.2%.
+
 Fuel economy barely moves: the EPA matcher already read series, trim, drive and powertrain; the aliases add the
 renamed models (GR Supra, GTI). The remaining complaint-label differences are mostly owners filing a hybrid, 4xe or
-4MATIC under the plain name (the branch then shows the plain name's complaints apart, as related).
+4MATIC under the plain name; those complaints are now in the count as the general part.
 
 Prices, two ways tried: (a) resolve the decoded vehicle to the dealers' model text at query time: comparables 99.4%,
 median 40, 91.9% the same make and model: worse than main; (b) decode every listing's VIN at build time (54,487 VIN
 descriptors, 5.7 minutes, 99.4% of 1.75 million cars decoded): the figures above. (b) is what the branch does.
 
-The four VINs of the defect report: the Silverado 1500 has 12 recall campaigns, 763 complaints and the rating of a
-crew cab 4WD (was 0, 0, not rated), and 96 comparable cars locally, 1,946 nationally (was 30); the 2015 F-150
-SuperCab is rated as F-150 SUPERCAB; the Supra's fuel economy and 14 comparables come under GR Supra; the GTI's fuel
-economy under GTI.
+The price figures count listings from every dealer platform crawled on 28 November 2026. Four platforms were dropped
+from the crawl afterwards (Team Velocity, DealerCarSearch, AutoDealersDigital, AutoDrivenMarketing): 20.4% of the
+cars in that copy (356,850 of 1,745,214). Without them, on the same hold-out: main returns comparables for 99.7% with
+a median of 76, this branch for 99.8% with a median of 118, still 100.0% the same make and model and 99.9% the same
+series; answers on fewer than 5 cars rise from 15 to 23. The counts fall by about a fifth; the comparison holds.
+
+Named cases (main -> this branch; recalls, complaints): 2020 Silverado 1500 crew cab 4WD (the dealer-listing VIN above)
+0 -> 12 campaigns, 0 -> 763 complaints, rated as a crew cab 4WD (NHTSA lists no plain SILVERADO for 2020); 2014
+Silverado 1500: 14 -> 20 (6 under SILVERADO 1500 + 14 under SILVERADO), 124 -> 1,563 (1,439 + 124); 2020 RAV4 hybrid:
+6 -> 6 (5 + 1), 646 -> 659 (13 + 646); 2015 F-150 SuperCab: 14 and 1,758 as before, rated as F-150 SUPERCAB; 2024 and
+2025 Promaster 2500: 0 -> 6 and 5 campaigns, 0 -> 13 and 7 complaints, all under PROMASTER; 2027 Navigator L: 0 -> 2
+campaigns and 0 -> 1 complaint under NAVIGATOR. The Supra's fuel economy and comparables come under GR Supra, the
+GTI's fuel economy under GTI.
 
 Hand check: 30 changed answers drawn at random from the hold-out, judged one by one for wrong promotions, three times.
 The first draw found 1 (a Porsche 911 whose trim vPIC gives as "Carrera S / Carrera 4S" got the base Carrera's and
@@ -129,7 +166,15 @@ Carrera 4's names as exact); the trim-list and word rules above fixed it and 29 
 second draw found 1 (a 2027 Corolla hybrid sedan took the year's only hybrid name, COROLLA CROSS HYBRID); the vPIC
 model check fixed it (3 answers). The third draw, on the final code, found 0.
 
+The general name, hand-checked the same way (30 answers where it adds to the count, drawn twice from the hold-out):
+no general name that is not the vehicle's family. A first version of the guard let a 2023 Elantra with trim "N Line"
+take ELANTRA N (fixed by the longer-model rule above) and counted EQS 450+ as the family of EQS 450 4MATIC (fixed by
+the "+" rule). Judgement call, left as the rule says: the electric versions that share a name (Equinox EV, Blazer EV,
+F-150 Lightning: 16 hold-out answers) count the plain name's campaigns and complaints too; owners of those VIN patterns
+file 25 of 61, 29 of 102 and 16 of 92 complaints under the plain name.
+
 Still missing after the change (hold-out): model year 2027 cars NHTSA has no complaints or ratings for yet (Equinox,
 Traverse, Acadia, Sentra, CX-5, Civic, K4); heavy-duty trucks and vans EPA does not rate and NHTSA rarely does
-(F-250, F-350, F-550, Transit, Ram 3500); names shorter than vPIC's (NHTSA's plain PROMASTER for a Promaster 2500,
-NAVIGATOR for a Navigator L: shown as related, not as exact); BMW's 2025-2026 X3 under EPA's new names.
+(F-250, F-350, F-550, Transit, Ram 3500); BMW's 2025-2026 X3 under EPA's new names; a 2023 EQS whose trim says
+"EQS 450+" (rear drive) but whose checked decode says all-wheel drive is filed as EQS 450 4MATIC ("+" is not read
+as a word).
