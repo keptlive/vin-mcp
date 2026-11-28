@@ -30,14 +30,21 @@ const TiresTab = (() => {
       <p class="tires-basis${exact ? '' : ' tires-basis-near'}"><strong>${esc(basisText(group))}</strong> Your door placard governs.${others > 0 ? ` ${others} other tested version${others > 1 ? 's list' : ' lists'} different values below.` : ''}</p>`;
   }
 
+  /** No tested values: where the owner finds them. Motorcycles, trailers and off-road vehicles have no door pillar. */
+  function noneHtml(report) {
+    return /MOTORCYCLE|TRAILER|OFF ROAD/i.test(report?.vehicle?.vehicle_type || '')
+      ? '<p class="tires-basis">No tire values from an NHTSA test vehicle for this vehicle. The sizes and pressures are on its tire information label and in the owner’s manual.</p>'
+      : '<p class="tires-basis">No tire values from an NHTSA test vehicle for this car. The sizes and pressures are on the placard on the driver’s door pillar.</p>';
+  }
+
   function render(report) {
     const box = typeof document !== 'undefined' && document.querySelector('#tires-quick');
     if (!box) return;
     const sheet = typeof window !== 'undefined' && window.CarSheet;
     const html = sheet ? quickHtml(sheet.testedPlacards(report?.tire_placard)) : '';
-    box.innerHTML = `${html || '<p class="tires-basis">No tire values from an NHTSA test vehicle for this car. The sizes and pressures are on the placard on the driver’s door pillar.</p>'}`;
+    box.innerHTML = `${html || noneHtml(report)}`;
   }
 
-  return { basisText, quickHtml, render };
+  return { basisText, quickHtml, noneHtml, render };
 })();
 if (typeof window !== 'undefined') window.TiresTab = TiresTab;

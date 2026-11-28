@@ -107,6 +107,16 @@ test('no placard value without an exact indexed match, a complete value and an N
   assert.match(other, /only with a different powertrain \(battery-electric or not\), so mcp\.vin shows no values/); assert.doesNotMatch(other, /NHTSA test vehicle:/);
   const down = text(sheet.html({...base(), tire_placard: {available: false, reason: 'dataset_not_indexed', vin_specific: false}}).body);
   assert.match(down, /index was not checked/); assert.doesNotMatch(down, /NHTSA test vehicle/);
+  // A motorcycle or trailer (available: true, no_close_match, no vehicles): stated plainly, and no door pillar to point to.
+  for (const type of ['MOTORCYCLE', 'TRAILER']) {
+    const bike = {...base(), vehicle: {...base().vehicle, vehicle_type: type},
+      tire_placard: {available: true, scope: 'nhtsa_test_vehicle', vin_specific: false, vehicles: [], reason: 'no_close_match', max_year_gap: 2},
+      test_vehicle_specs: {available: true, scope: 'nhtsa_test_vehicle', vin_specific: false, vehicles: [], reason: 'no_close_match', max_year_gap: 2}};
+    const out = text(sheet.html(bike).body);
+    assert.match(out, /tire sizes are on the vehicle’s tire information label and in the owner’s manual\. NHTSA’s test reports list them only for the vehicles it tested; none of this make and model within 2 model years is indexed/, type);
+    assert.match(out, /They are on the vehicle’s labels and in the owner’s manual\./, type);
+    assert.doesNotMatch(out, /door pillar|door-pillar|NHTSA test vehicle:|\b0 psi\b/, type);
+  }
   for (const bad of [tested({cold_pressure_psi: {front: 38, rear: null}}), tested({cold_pressure_psi: {front: 0, rear: 0}}), tested({tires: {front: '', rear: '215/50R17'}}),
     tested({report_url: 'https://example.com/r.pdf'}), tested({cold_pressure_kpa: {front: 260}}), tested({tested_as: ''})])
     assert.doesNotMatch(sheet.html({...base(), tire_placard: placard([bad])}).body, /NHTSA test vehicle/, JSON.stringify(bad));

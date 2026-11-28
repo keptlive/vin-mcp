@@ -1,5 +1,5 @@
 """The NHTSA data refresh chain on toy data: gate, publish (build server), pull + swap + rollback (web server), check."""
-import datetime, hashlib, importlib.util, json, os, pathlib, sqlite3, subprocess, sys, tempfile, unittest
+import datetime, email.utils, hashlib, importlib.util, json, os, pathlib, sqlite3, subprocess, sys, tempfile, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -24,6 +24,22 @@ def make_db(path, n, tag='a', drop_name=False, lm='Fri, 27 Nov 2026 10:08:54 GMT
     db.executemany('INSERT INTO items VALUES(?' + ('' if drop_name else ', ?') + ')',
                    [(i,) if drop_name else (i, f'{tag}{i}') for i in range(n)])
     db.execute("INSERT INTO metadata VALUES('source', ?)", (json.dumps({'source_last_modified': lm, 'built_at': '2026-11-27T11:00:00+00:00'}),))
+    db.commit()
+    db.close()
+    return path
+
+
+def make_epa_schema1(path):
+    """A fueleconomy.db as built by hand before 2026-11-28 (scripts/import-fueleconomy.py schema 1), like the web server's."""
+    path = pathlib.Path(path)
+    db = sqlite3.connect(path)
+    db.executescript('CREATE TABLE vehicles(id INTEGER PRIMARY KEY, year INTEGER, make_key TEXT, make TEXT, model TEXT);'
+                     'CREATE TABLE emissions(id INTEGER, efid TEXT); CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT);')
+    db.executemany('INSERT INTO vehicles VALUES(?, 2018, ?, ?, ?)', [(1, 'NISSAN', 'Nissan', 'Rogue'), (2, 'NISSAN', 'Nissan', 'Leaf'), (3, 'BMW', 'BMW', 'X3')])
+    db.execute("INSERT INTO metadata VALUES('source', ?)", (json.dumps({
+        'page': 'https://www.fueleconomy.gov/feg/download.shtml', 'model_years': [1984, 2027], 'indexed_at': '2026-11-17T09:55:03.975991+00:00',
+        'sources': [{'file': 'vehicles.csv.zip', 'last_modified': 'Wed, 04 Nov 2026 14:31:23 GMT'},
+                    {'file': 'emissions.csv.zip', 'last_modified': 'Wed, 04 Nov 2026 14:31:24 GMT'}]}),))
     db.commit()
     db.close()
     return path
@@ -54,8 +70,8 @@ class Base(unittest.TestCase):
             setattr(inst, k, v)
         self.tmp.cleanup()
 
-    def publish(self, n, tag, **kw):
-        f = make_db(self.build / 'toy.db', n, tag)
+    def publish(self, n, tag, lm=None, **kw):
+        f = make_db(self.build / 'toy.db', n, tag, **({'lm': lm} if lm else {}))
         return nd.publish('toy', f, self.pub, dl=self.dl, known=False, **kw)
 
 
@@ -181,12 +197,10 @@ class CheckTest(Base):
 
     def test_problems(self):
         self.assertIn('missing-toy', self.topics(T0))
-        _, m1 = self.publish(20, 'a')
+        # the source file dated now: the checks below look up to 49 h ahead (a fixed date made this fail from 28 Nov 2026)
+        _, m1 = self.publish(20, 'a', lm=email.utils.format_datetime(nd.utcnow(), usegmt=True))
         inst.main(['pull'])
         now = nd.utcnow()
-        b = nd.read_json(self.pub / 'builder-status.json')   # the fixture's source date is fixed: keep it fresh against today
-        b['datasets']['toy']['source_modified'] = nd.iso(now)
-        nd.write_json(self.state / 'builder-status.json', b)
         self.assertEqual(self.topics(now), [])
         self.assertEqual(self.topics(now + datetime.timedelta(hours=7)), ['pull'])
         self.assertEqual(self.topics(now + datetime.timedelta(hours=47)), ['builder', 'pull'])
@@ -216,10 +230,45 @@ class CheckTest(Base):
         self.assertNotIn('install-toy', self.topics(nd.utcnow() + datetime.timedelta(hours=5)))
         self.assertIn('install-toy', self.topics(nd.utcnow() + datetime.timedelta(hours=7)))
 
+    def test_older_format_epa_file_is_quiet(self):
+        # The web server's fueleconomy.db was built by hand on 2026-11-17 in the format before the research lookups
+        # (schema 1: no records, no emission_rows). Read with the new code it was "unreadable" and mailed every 20 h.
+        nd.ORDER[:] = ['fueleconomy']
+        live = make_epa_schema1(self.data / 'fueleconomy.db')
+        line = nd.status_lines(self.data, self.state)[0]
+        self.assertEqual((line['state'], line['rows'], line['source_date'], line['confirmed_at']),
+                         ('older_format', {'configurations': 3}, '2026-11-04T14:31:23Z', '2026-11-17T09:55:03.975991+00:00'))
+        self.assertIn('next install', line['note'])
+        self.assertNotIn('stale_after', line)
+        epa = lambda now: [t for t in self.topics(now) if 'fueleconomy' in t]
+        self.assertEqual(epa(T0 + datetime.timedelta(days=90)), [])
+        # what the build server reports still mails: a failed EPA build
+        self.state.mkdir(exist_ok=True)
+        nd.note(self.pub, 'fueleconomy', 'failed', 'download of EPA\'s files failed')
+        nd.write_json(self.state / 'builder-status.json', nd.read_json(self.pub / 'builder-status.json'))
+        self.assertEqual(epa(T0), ['build-fueleconomy'])
+        (self.state / 'builder-status.json').unlink()
+        # a rollback to the schema 1 file kept as .prev by the first install: quiet again
+        os.replace(live, self.data / 'fueleconomy.db.prev')
+        make_db(self.data / 'fueleconomy.db', 5)
+        st = (self.data / 'fueleconomy.db').stat()
+        (self.state / 'live').mkdir(parents=True)
+        nd.write_json(self.state / 'live' / 'fueleconomy.json', {'sha256': 'f' * 64, 'file': 'fueleconomy.ffffffffffff.db',
+                                                                 'inode': st.st_ino, 'size': st.st_size})
+        self.assertEqual(inst.main(['rollback', 'fueleconomy']), 0)
+        line = nd.status_lines(self.data, self.state)[0]
+        self.assertEqual((line['state'], line['rows']), ('older_format', {'configurations': 3}))
+        self.assertEqual(epa(T0 + datetime.timedelta(days=90)), [])
+        # a file that is neither: still unreadable
+        make_db(self.data / 'fueleconomy.db', 5)
+        self.assertEqual(nd.status_lines(self.data, self.state)[0]['state'], 'unreadable')
+        self.assertEqual(epa(T0), ['missing-fueleconomy'])
+
     def test_hand_installed_file_and_mail(self):
         make_db(self.data / 'toy.db', 20)  # put there by hand: no install manifest; its own metadata dates it
         line = nd.status_lines(self.data, self.state)[0]
         self.assertEqual((line['state'], line['source_date'], line['rows']), ('manual', '2026-11-27T10:08:54Z', {'items': 20}))
+        self.assertEqual(line['stale_after'], '2026-11-29T11:00:00Z')  # built 27 Nov 11:00 + twice the 24 h cycle
         self.assertIn('stale-toy', self.topics(T0 + datetime.timedelta(days=3)))
         out = self.dir / 'mail.txt'
         fake = self.dir / 'notify.py'
@@ -228,7 +277,7 @@ class CheckTest(Base):
         mails = [json.loads(l) for l in out.read_text().splitlines()]
         self.assertEqual(len(mails), len(found))
         self.assertTrue(all(m[0:4] == ['--topic', 'nhtsa-' + t, '--cooldown', '72000'] for m, (t, _, _) in zip(mails, found)))
-        self.assertTrue(any(m[4].startswith('mcp.vin NHTSA data: toy not refreshed') for m in mails))
+        self.assertTrue(any(m[4].startswith('mcp.vin data: toy not refreshed') for m in mails))
 
 
 class RegistryTest(unittest.TestCase):

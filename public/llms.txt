@@ -2,14 +2,16 @@
 > Full docs: https://mcp.vin/llms-full.txt
 
 ## About
-mcp.vin combines free public vehicle data from NHTSA, EPA and manufacturer sources, with NHTSA's own photos of the vehicles it crash-tested (no stock photos). Public lookups require no API key. The unified workspace and MCP server use the same source adapters.
+mcp.vin combines free public vehicle data from NHTSA, EPA and DOE (fueleconomy.gov), Transport Canada and the Federal Reserve, with NHTSA's own photos of the vehicles it crash-tested (no stock photos) and dealer asking prices from its own index of dealer listings. Decodes, recalls, complaints, safety ratings and fuel economy are served from mcp.vin's own dated copies of NHTSA's and EPA's public files, refreshed on a schedule; NHTSA's and EPA's live services are only a fallback. mcp.vin never asks a vehicle manufacturer about a VIN. Public lookups require no API key. The workspace, REST API and MCP server use the same code.
 
 ## Features
-- VIN validation and decode (NHTSA)
+- VIN validation and decode (mcp.vin's copy of NHTSA's vPIC decoder and monthly database)
 - Safety ratings (NHTSA 5-star)
-- Recall notices
-- Consumer complaints
-- EPA fuel economy data
+- Recall campaigns for the make, model and year (NHTSA)
+- Owner complaints (NHTSA)
+- EPA fuel economy
+- Price tab: dealer asking prices and cars for sale for the model (optional ZIP code and mileage)
+- Tire sizes, pressures, capacities and weights of the closest vehicle NHTSA tested (never this VIN's own values)
 - Photos of NHTSA's test vehicle for the make, model, body style and generation: before the test and after NHTSA's crash tests (not the decoded vehicle)
 - Links to check one VIN's recall repairs on the manufacturer's own recall page and NHTSA's (mcp.vin does not check them); unknown repair history remains unknown
 - Vehicle configuration research, comparison, safety records and ownership calculations
@@ -24,6 +26,7 @@ mcp.vin combines free public vehicle data from NHTSA, EPA and manufacturer sourc
 - GET https://mcp.vin/api/vin/:vin/fuel — Fuel economy
 - GET https://mcp.vin/api/vin/:vin/photo — Redirect to the first photo of NHTSA's test vehicle (404 when none matches)
 - POST https://mcp.vin/api/batch — Decode multiple VINs ({"vins":[...]}, up to 50)
+- GET https://mcp.vin/api/health — Uptime check: status, version and each local data file's date
 - GET https://mcp.vin/api/tools — Authoritative directory of all 22 MCP tools, grouped by task
 - GET https://mcp.vin/api/research/capabilities — Supported features and explicit gaps
 - https://mcp.vin/research/api.json — Research endpoint guide
@@ -56,6 +59,7 @@ mcp.vin combines free public vehicle data from NHTSA, EPA and manufacturer sourc
 
 ## Policies
 - https://mcp.vin/privacy/ — Privacy policy (what is logged, retention, account deletion). Contact: privacy@mcp.vin
+- https://mcp.vin/terms/ — Terms of use (free, as is; what a report is not; fair use and rate limits)
 
 ## Source
 https://github.com/keptlive/vin-mcp

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install new NHTSA data files on the web server (pull, verify, gate, atomic swap) and roll one back.
+"""Install new NHTSA and EPA data files on the web server (pull, verify, gate, atomic swap) and roll one back.
 
   nhtsa-install.py pull               hourly (vin-mcp-nhtsa-install.timer): copy the build server's manifests; for each
                                       dataset whose published version differs from the installed one, pull the file
@@ -9,8 +9,9 @@
   nhtsa-install.py rollback DATASET   put data/<file>.prev back (one step); that version is never pulled again
   nhtsa-install.py status             print one status line per dataset (also written to $NHTSA_STATE/status.jsonl)
 
-The site reads the new file without a restart: research lookups open the file per request, the recall, complaint,
-rating and vPIC lookups notice a replaced file within a minute (lib/nhtsa-local.mjs, lib/vpic-local.mjs).
+The site reads the new file without a restart: research lookups and the EPA fuel matcher open the file per request,
+the recall, complaint, rating and vPIC lookups notice a replaced file within a minute (lib/nhtsa-local.mjs,
+lib/vpic-local.mjs), and cached answers built from a replaced file are dropped (lib/cache.mjs).
 
 Environment: NHTSA_PUBLISH_SRC (rsync source, default nhtsapub@10.77.0.1: = the build server's publish directory,
 read-only), NHTSA_RSYNC_SSH (default ssh -i /root/.ssh/nhtsa_pull -o BatchMode=yes -o ConnectTimeout=20),
@@ -47,7 +48,7 @@ def mail(topic, subject, body):
     log(f'ALERT {subject}: {body}')
     if NOTIFY == 'off':
         return
-    subprocess.run([sys.executable, NOTIFY, '--topic', 'nhtsa-' + topic, '--cooldown', '72000', 'mcp.vin NHTSA data: ' + subject,
+    subprocess.run([sys.executable, NOTIFY, '--topic', 'nhtsa-' + topic, '--cooldown', '72000', 'mcp.vin data: ' + subject,
                     body + '\n\nFrom scripts/nhtsa-install.py on the web server. Status: /var/lib/vin-mcp-nhtsa/status.jsonl.'],
                    check=False, timeout=90)
 

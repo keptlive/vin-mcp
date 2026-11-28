@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {lookupTestVehicleData, selectClosest, compareWheelbases, electrification, keyName, powertrainClass, MAX_YEAR_GAP} from '../lib/tire-placards.mjs';
+import {lookupTestVehicleData, whereToLook, selectClosest, compareWheelbases, electrification, keyName, powertrainClass, MAX_YEAR_GAP} from '../lib/tire-placards.mjs';
 
 const importer = fileURLToPath(new URL('../scripts/import-tire-placards.py', import.meta.url));
 const url = n => `https://nrd-static.nhtsa.dot.gov/reports/vehdb/v10000/v11400/v${n}R001.pdf`;
@@ -40,6 +40,9 @@ test('a missing index is unavailable for both blocks, never an empty or zero ans
     assert.equal(b.available, false); assert.equal(b.reason, 'dataset_not_indexed');
     assert.equal(b.vin_specific, false); assert.equal(b.scope, 'nhtsa_test_vehicle'); assert.equal(b.vehicles, undefined);
   }
+  assert.match((await lookupTestVehicleData(vin({vehicle_type: 'MOTORCYCLE'}), {file: join(tmpdir(), 'no-such-placards.db'), dims: tc()})).tire_placard.note, /tire information label/);
+  assert.equal(whereToLook("None nearby. Capacities are on the door-pillar label and in the owner's manual.", 'OFF ROAD VEHICLE'), "None nearby. Capacities are on the vehicle's labels and in the owner's manual.");
+  assert.equal(whereToLook("None nearby. Capacities are on the door-pillar label and in the owner's manual.", 'TRUCK'), "None nearby. Capacities are on the door-pillar label and in the owner's manual.");
 });
 
 test('exact: same make, model, year and version; every same-year variant when the VIN gives no trim', async () => {
@@ -70,6 +73,14 @@ test('exact: same make, model, year and version; every same-year variant when th
       assert.equal(none.available, true, JSON.stringify(q)); assert.deepEqual(none.vehicles, []); assert.equal(none.reason, 'no_close_match');
       assert.match(none.note, /not tested, or not indexed/);
     }
+    // A motorcycle or trailer: the same fields and reason; the notes point to its labels, not to a door pillar.
+    for (const type of ['MOTORCYCLE', 'TRAILER']) {
+      const r = await lookupTestVehicleData(vin({make: 'POLARIS', model: 'Slingshot', vehicle_type: type}), {file, dims});
+      assert.deepEqual([r.tire_placard.available, r.tire_placard.reason, r.tire_placard.vehicles.length], [true, 'no_close_match', 0], type);
+      assert.match(r.tire_placard.note, /Use the vehicle's tire information label and the owner's manual\.$/, type);
+      assert.doesNotMatch(r.tire_placard.note + r.test_vehicle_specs.note, /door/, type);
+    }
+    assert.match((await lookupTestVehicleData(vin({make: 'POLARIS', model: 'Slingshot', vehicle_type: 'PASSENGER CAR'}), {file, dims})).tire_placard.note, /driver's door pillar/);
     assert.equal((await lookupTestVehicleData(vin({model: ''}), {file, dims})).tire_placard.available, false);
     assert.equal(keyName('  mercedes-benz  c-class '), 'MERCEDES-BENZ C-CLASS');
   } finally { rmSync(dir, {recursive: true, force: true}); }

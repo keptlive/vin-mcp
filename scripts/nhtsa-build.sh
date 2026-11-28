@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build mcp.vin's NHTSA-derived data files on the BUILD server (storage 104.37.188.237) and publish them for the web
+# Build mcp.vin's NHTSA- and EPA-derived data files on the BUILD server (storage 104.37.188.237) and publish them for the web
 # server to pull (scripts/nhtsa-install.py). Nothing here writes to the web server. Timers: deploy/systemd/README.md;
 # the whole chain: docs/nhtsa-local-data.md, "Refresh".
 #
@@ -9,9 +9,12 @@
 #                                      years -> nhtsa-ratings.db
 #   nhtsa-build.sh vpic [--force]      daily: look for a new monthly vPIC release; build and parity-check it with
 #                                      scripts/vpic-refresh.sh -> vpic.db
+#   nhtsa-build.sh epa [--force]       daily: EPA's fuel economy files vehicles.csv.zip + emissions.csv.zip
+#                                      (fueleconomy.gov) -> fueleconomy.db
 #
-# A download happens only when NHTSA's file changed: a HEAD request first (the ETag is the file's MD5; a file NHTSA
-# re-stamps with the same content is not fetched again), then a GET with If-Modified-Since. A dataset is rebuilt only
+# A download happens only when the file changed: a HEAD request first (an unchanged ETag means nothing is fetched; on
+# static.nhtsa.gov the ETag is the file's MD5, so a file NHTSA re-stamps with the same content is not fetched again),
+# then a GET with If-Modified-Since (both static.nhtsa.gov and fueleconomy.gov answer 304). A dataset is rebuilt only
 # when one of its files changed (or --force, or nothing is published yet). Every build goes through the gate
 # (scripts/nhtsa_datasets.py: schema, row counts not down more than 3% from the published copy, known answers through
 # the site's own lookup code) before it is published. A failed download, build or gate keeps the published copy and
@@ -26,7 +29,7 @@
 # NHTSA_TSB_PERIODS (override the TSB archive list, e.g. when NHTSA renames the newest archive), NHTSA_LOCK_WAIT.
 # Exit codes: 0 ok, 1 something failed (recorded for the check), 2 another run of this mode holds the lock.
 set -u
-MODE=${1:?usage: nhtsa-build.sh odi|ratings|vpic [--force]}
+MODE=${1:?usage: nhtsa-build.sh odi|ratings|vpic|epa [--force]}
 FORCE=${2:-}
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${NHTSA_WORK:-/srv/nhtsa-build}
@@ -35,6 +38,7 @@ MIN_FREE_GB=${NHTSA_MIN_FREE_GB:-12}
 PAUSE=${NHTSA_PAUSE:-1.0}
 UA='nhtsa-data-sync/1.0'
 ODI=https://static.nhtsa.gov/odi/ffdd
+EPADATA=${NHTSA_EPA_URL:-https://www.fueleconomy.gov/feg/epadata}   # NHTSA_EPA_URL: tests only
 PY=(python3 "$REPO/scripts/nhtsa_datasets.py")
 mkdir -p "$DL" "$ST" "$BUILD" "$PUB" "$LOGS" || exit 1
 chmod 755 "$PUB"
@@ -74,8 +78,9 @@ build_failed() { # DATASET STEP: record the failing step with the end of its err
 }
 
 # fetch NAME URL MAXBYTES -> prints changed | same | failed. The file lands in $DL/NAME only when it is complete,
-# matches its ETag (an MD5 on static.nhtsa.gov) and, for a zip, tests clean. static.nhtsa.gov ignores If-None-Match
-# (checked 2026-11-27), so the ETag is compared after a HEAD, and the GET is conditional on the stored Last-Modified.
+# matches its ETag when that is an MD5 (static.nhtsa.gov; fueleconomy.gov's IIS ETags are opaque) and, for a zip,
+# tests clean. static.nhtsa.gov ignores If-None-Match (checked 2026-11-27), so the ETag is compared after a HEAD, and
+# the GET is conditional on the stored Last-Modified.
 fetch() {
   local name=$1 url=$2 max=$3 head code etag lm part md5 cond=()
   head=$(curl -sSI -A "$UA" --retry 3 --retry-delay 20 --max-time 60 "$url" 2>> "$LOGS/fetch.err" | tr -d '\r')
@@ -84,7 +89,8 @@ fetch() {
   etag=$(printf '%s\n' "$head" | grep -i '^etag:' | tail -1 | cut -d' ' -f2- | tr -d '"')
   lm=$(printf '%s\n' "$head" | grep -i '^last-modified:' | tail -1 | cut -d' ' -f2-)
   [ -n "$lm" ] && echo "$lm" > "$DL/$name.seen"
-  if [ -s "$DL/$name" ] && [ -n "$etag" ] && [ "$etag" = "$(cat "$DL/$name.md5" 2>/dev/null)" ] && [ "$FORCE" != --force ]; then
+  if [ -s "$DL/$name" ] && [ -n "$etag" ] && [ "$FORCE" != --force ] &&
+     { [ "$etag" = "$(cat "$DL/$name.md5" 2>/dev/null)" ] || [ "$etag" = "$(cat "$DL/$name.etag" 2>/dev/null)" ]; }; then
     echo same; return
   fi
   part=$DL/$name.part
@@ -96,11 +102,13 @@ fetch() {
   [ "$code" = 200 ] || { rm -f "$part"; log "$name: HTTP $code"; echo failed; return; }
   etag=$(grep -i '^etag:' "$DL/$name.headers.new" | tail -1 | cut -d' ' -f2- | tr -d '"\r\n')
   md5=$(md5sum "$part" | cut -d' ' -f1)
-  case "$etag" in *-*|'') ;; *) [ "$etag" = "$md5" ] || { rm -f "$part"; log "$name: MD5 $md5 is not the ETag $etag"; echo failed; return; } ;; esac
+  case "$etag" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])
+    [ "$etag" = "$md5" ] || { rm -f "$part"; log "$name: MD5 $md5 is not the ETag $etag"; echo failed; return; } ;; esac
   case "$name" in *.zip) unzip -tq "$part" > /dev/null 2>&1 || { rm -f "$part"; log "$name: zip test failed"; echo failed; return; } ;; esac
   mv "$part" "$DL/$name"
   mv "$DL/$name.headers.new" "$DL/$name.headers"
   echo "$md5" > "$DL/$name.md5"
+  printf '%s\n' "$etag" > "$DL/$name.etag"
   grep -i '^last-modified:' "$DL/$name.headers" | tail -1 | cut -d' ' -f2- | tr -d '\r' > "$DL/$name.last-modified"
   cp "$DL/$name.last-modified" "$DL/$name.seen"
   echo changed
@@ -291,11 +299,43 @@ run_vpic() {
   publish vpic "$dir/vpic.db" --source-date "$(python3 -c 'import sys,email.utils as e; print(e.parsedate_to_datetime(sys.argv[1]).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$lm" 2>/dev/null)" --extra "{\"release\": \"$rel\"}"
 }
 
+# EPA's fuel economy files (fueleconomy.gov, about 2.5 MB zipped): EPA changed them on 4 and 20 November 2026, with no
+# fixed day, so the daily run asks (two HEAD requests); the build takes seconds. The importer keeps every CSV row
+# (scripts/import-fueleconomy.py).
+# The rebuild is decided by the files on hand, not by what this run downloaded: unless the published copy was built
+# from exactly the files in $DL (their MD5s in its manifest, nhtsa_datasets.py built-from), it is rebuilt. So a run
+# that got one file and failed on the other, or whose build failed the gate, is retried by the next run instead of
+# counting as unchanged. A failure records no new source date and no confirmation (epa_failed: no --dl).
+epa_failed() { # MESSAGE
+  "${PY[@]}" note fueleconomy failed --publish "$PUB" --message "$1" > /dev/null || log "could not record fueleconomy failed"
+  RC=1; log "fueleconomy: failed: $1"
+}
+run_epa() {
+  local v e lmv lme
+  space_ok || { epa_failed "less than $MIN_FREE_GB GB free on $WORK"; return; }
+  v=$(fetch vehicles.csv.zip $EPADATA/vehicles.csv.zip 40000000)
+  e=$(fetch emissions.csv.zip $EPADATA/emissions.csv.zip 10000000)
+  log "EPA files: vehicles $v, emissions $e"
+  if [ "$v" = failed ] || [ "$e" = failed ]; then
+    epa_failed "download of EPA's files failed (vehicles.csv.zip $v, emissions.csv.zip $e)"; return
+  fi
+  if [ "$FORCE" = --force ] || ! "${PY[@]}" built-from fueleconomy --publish "$PUB" --dl "$DL" > /dev/null; then
+    lmv=$(lm_of vehicles.csv.zip); lme=$(lm_of emissions.csv.zip)
+    if python3 "$REPO/scripts/import-fueleconomy.py" --vehicles "$DL/vehicles.csv.zip" --emissions "$DL/emissions.csv.zip" --out "$BUILD/fueleconomy.db" \
+        ${lmv:+--last-modified "$lmv"} ${lme:+--emissions-last-modified "$lme"} > "$LOGS/fueleconomy-build.json" 2> "$LOGS/fueleconomy-build.err"; then
+      publish fueleconomy "$BUILD/fueleconomy.db" --hold-source-on-failure
+    else epa_failed "EPA fuel economy build failed: $(tail -c 600 "$LOGS/fueleconomy-build.err" 2>/dev/null | tr '\n' ' ')"; fi
+  else
+    note fueleconomy unchanged "EPA's files are the ones the published copy was built from" --confirmed
+  fi
+}
+
 case "$MODE" in
   odi) run_odi ;;
   ratings) run_ratings ;;
   vpic) run_vpic ;;
-  *) echo "unknown mode $MODE (odi|ratings|vpic)"; exit 1 ;;
+  epa) run_epa ;;
+  *) echo "unknown mode $MODE (odi|ratings|vpic|epa)"; exit 1 ;;
 esac
 log "done (exit $RC)"
 exit $RC
