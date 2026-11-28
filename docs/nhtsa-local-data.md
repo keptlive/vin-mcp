@@ -189,11 +189,18 @@ tables, row floors, cadence and alert limits, is `scripts/nhtsa_datasets.py`.
 - `vpic`, daily 06:10 UTC: two HEAD requests for this and last month's `vPICList_lite_YYYY_MM.plain.zip`. On a new
   release, `scripts/vpic-refresh.sh` builds it and compares 20,000 decodes with NHTSA's own `spvindecode`; a release
   whose parity is not exact or whose rule fixes need review is not published and mails instead.
-- `epa`, Saturdays 08:20 UTC: EPA's `vehicles.csv.zip` (2 MB) and `emissions.csv.zip` from
+- `epa`, daily 08:20 UTC: EPA's `vehicles.csv.zip` (2 MB) and `emissions.csv.zip` from
   fueleconomy.gov/feg/epadata, each fetched only when it changed (HEAD, then a GET with If-Modified-Since;
   fueleconomy.gov's ETag is not an MD5, so a download is checked by testing the zip), then
   `scripts/import-fueleconomy.py --vehicles --emissions --out` (4 s, 175 MB of memory). EPA changed `vehicles.csv` on 4
-  and 20 November 2026; weekly keeps the copy at most a week behind.
+  and 20 November 2026, on no fixed day; a day without a change costs two HEAD requests. Whether to build is decided
+  by the files on hand, not by what the run downloaded: unless the published copy was built from exactly the files in
+  `dl/` (their MD5s in its manifest's `source_files`, `nhtsa_datasets.py built-from`), they are built. A run that got
+  one new file and failed on the other, or whose build failed the gate, is therefore retried by the next run instead
+  of counting as unchanged, and a failure records no new source date and no confirmation. The ODI modes (recalls,
+  complaints, investigations, communications) still decide from the run's own downloads, so a half-failed ODI run can
+  leave a copy one NHTSA file behind while it is confirmed; NHTSA rewrites those files daily, so the next daily file
+  heals it.
 - One build at a time on that box (1 CPU, 3 GB): a mode waits up to 6 h for another.
 
 **Gate before anything is published, and again before anything is installed** (`nhtsa_datasets.py gate`): the file
@@ -232,16 +239,23 @@ fuel economy 24 hours, but two rules keep an answer from outliving what it says:
 - every cached answer remembers the identity (inode, size, modification time) of the data files it was built from,
   and is dropped once one of them has been replaced, by an install, a rollback or a hand copy (a rename gives a new
   inode). Identities are re-read at most every 30 s, so a replaced file is used for new answers within a minute
-  (the readers reopen within 60 s).
+  (the readers reopen within 60 s). For 2 minutes after a replaced file is noticed (`SETTLE_MS`) no answer from that
+  cache is stored: one finished then may still come from the old file, which the readers keep open up to 60 s, and
+  would otherwise carry the new file's identity for its full time.
 
 Found on 28 November 2026: reports kept showing `safety_ratings` from the live API with `fallback_reason:
 dataset_not_installed` a day after the ratings file was installed. `tests/cache.test.mjs` replays that case. No
 restart is needed after an install or a rollback.
 
 **Status lines.** `/var/lib/vin-mcp-nhtsa/status.jsonl` on the web server: one line per dataset with its state
-(installed, manual = put there by hand, missing), source date, built date, installed date, rows, sha256 and
-`confirmed_at` (the last time the build server checked NHTSA and found this copy current), plus the build server's
-last outcome. Files installed by hand before this refresh are read from their own metadata.
+(installed, manual = put there by hand, missing), source date, built date, installed date, rows, sha256,
+`confirmed_at` (the last time the build server checked NHTSA and found this copy current) and `stale_after` (when the
+freshness check below calls it stale), plus the build server's last outcome. Files installed by hand before this
+refresh are read from their own metadata. A `fueleconomy.db` in the format before 28 November 2026 (schema 1, built by
+hand, as on the web server until the first EPA install, or put back by `rollback fueleconomy`) is
+`state: "older_format"`: it serves the report's fuel matcher, mails nothing about its age, and the next install
+replaces it; a failed EPA build still mails. `GET /api/health` says `status: "stale"` with the dataset names while a
+file the refresh installed is past its `stale_after`; files put there by hand never make it stale.
 
 **Freshness alert.** `nhtsa_datasets.py check` (web server, every 6 h) mails the owner through
 `/opt/host-alert/notify.py`, each problem at most once per 20 h, when:
@@ -254,7 +268,7 @@ last outcome. Files installed by hand before this refresh are read from their ow
 | communications | daily (all 7 zips regenerated; the newest gains rows) | daily build | 48 h | 3 days |
 | nhtsa-ratings | a few ratings a month | weekly crawl (current + next model year) | 15 days | 15 days since the last complete crawl (live first at 45) |
 | vpic | monthly | daily release check; build + parity on a new release | 48 h (the daily check) | 63 days since NHTSA's release |
-| fueleconomy (EPA) | every week or two (4 and 20 Nov 2026) | weekly build | 15 days | 61 days (the research lookups ask fueleconomy.gov first at 90) |
+| fueleconomy (EPA) | every week or two (4 and 20 Nov 2026) | daily check, build on a change | 48 h | 61 days (the research lookups ask fueleconomy.gov first when the copy has not been confirmed for 90 days) |
 
 and also at once when a download, build or gate failed or a vPIC release needs review (build server report), when the
 web server refused or could not install a published build for 6 h, when pulls from the build server failed for 6 h,
@@ -288,11 +302,16 @@ keeps every column of each CSV row (`records`) and every emissions row, one per 
 55 MB (the matcher-only file was 16 MB). EPA's data is public domain ([data-sources.md](data-sources.md)).
 
 Each research answer has the web service's shape and a `data_source`: `source: "mcp_vin_epa_local"` with EPA's file
-date (`file_date`, the Last-Modified of `vehicles.csv.zip`) and `built_at`, or `source: "fueleconomy_gov_api"` with
-`fallback_reason` and `local_file_date`. The live service is asked only when the copy cannot answer:
+date (`file_date`, the Last-Modified of `vehicles.csv.zip`), `built_at` and `confirmed_at` (the last time the daily
+check found EPA's files unchanged, from the web server's status line; the build time when there is none), or
+`source: "fueleconomy_gov_api"` with `fallback_reason` and `local_file_date`. A local vehicle record also has a
+`note` and `live_only_fields_absent`: the 19 fields only the live service sends are absent, and `fuelCost08` and
+`youSaveSpend` are EPA's file values, which the live service recomputes with current fuel prices; local emissions
+say they are in the file's order. The live service is asked only when the copy cannot answer:
 `local_data_off` (`FUELECONOMY_DB=off`, the tests), `dataset_not_installed`, `dataset_unreadable`,
 `dataset_outdated` (a schema 1 file, built before 28 November), `not_in_dataset` (an id or a model year the file
-lacks), `dataset_date_unknown`, or `dataset_stale` (EPA's file date more than 90 days old). If the live service then
+lacks), `dataset_date_unknown`, or `dataset_stale` (the copy not confirmed against EPA's files for 90 days: the
+daily check has failed that long; a quiet EPA does not make the copy stale). If the live service then
 fails and the copy is only stale, the copy answers with `live_api: "failed"`. Live answers are cached 5 minutes.
 
 **Parity** (28 November 2026; 53 saved live answers, 59 requests to fueleconomy.gov in all, against a file built from

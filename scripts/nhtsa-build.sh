@@ -9,7 +9,7 @@
 #                                      years -> nhtsa-ratings.db
 #   nhtsa-build.sh vpic [--force]      daily: look for a new monthly vPIC release; build and parity-check it with
 #                                      scripts/vpic-refresh.sh -> vpic.db
-#   nhtsa-build.sh epa [--force]       weekly: EPA's fuel economy files vehicles.csv.zip + emissions.csv.zip
+#   nhtsa-build.sh epa [--force]       daily: EPA's fuel economy files vehicles.csv.zip + emissions.csv.zip
 #                                      (fueleconomy.gov) -> fueleconomy.db
 #
 # A download happens only when the file changed: a HEAD request first (an unchanged ETag means nothing is fetched; on
@@ -300,24 +300,33 @@ run_vpic() {
 }
 
 # EPA's fuel economy files (fueleconomy.gov, about 2.5 MB zipped): EPA changed them on 4 and 20 November 2026, with no
-# fixed day, so the weekly run asks; the build takes seconds. The importer keeps every CSV row (scripts/import-fueleconomy.py).
+# fixed day, so the daily run asks (two HEAD requests); the build takes seconds. The importer keeps every CSV row
+# (scripts/import-fueleconomy.py).
+# The rebuild is decided by the files on hand, not by what this run downloaded: unless the published copy was built
+# from exactly the files in $DL (their MD5s in its manifest, nhtsa_datasets.py built-from), it is rebuilt. So a run
+# that got one file and failed on the other, or whose build failed the gate, is retried by the next run instead of
+# counting as unchanged. A failure records no new source date and no confirmation (epa_failed: no --dl).
+epa_failed() { # MESSAGE
+  "${PY[@]}" note fueleconomy failed --publish "$PUB" --message "$1" > /dev/null || log "could not record fueleconomy failed"
+  RC=1; log "fueleconomy: failed: $1"
+}
 run_epa() {
   local v e lmv lme
-  space_ok || { note fueleconomy failed "less than $MIN_FREE_GB GB free on $WORK"; return; }
+  space_ok || { epa_failed "less than $MIN_FREE_GB GB free on $WORK"; return; }
   v=$(fetch vehicles.csv.zip $EPADATA/vehicles.csv.zip 40000000)
   e=$(fetch emissions.csv.zip $EPADATA/emissions.csv.zip 10000000)
   log "EPA files: vehicles $v, emissions $e"
   if [ "$v" = failed ] || [ "$e" = failed ]; then
-    note fueleconomy failed "download of EPA's files failed (vehicles.csv.zip $v, emissions.csv.zip $e)"; return
+    epa_failed "download of EPA's files failed (vehicles.csv.zip $v, emissions.csv.zip $e)"; return
   fi
-  if [ "$v" = changed ] || [ "$e" = changed ] || [ "$FORCE" = --force ] || ! published fueleconomy; then
+  if [ "$FORCE" = --force ] || ! "${PY[@]}" built-from fueleconomy --publish "$PUB" --dl "$DL" > /dev/null; then
     lmv=$(lm_of vehicles.csv.zip); lme=$(lm_of emissions.csv.zip)
     if python3 "$REPO/scripts/import-fueleconomy.py" --vehicles "$DL/vehicles.csv.zip" --emissions "$DL/emissions.csv.zip" --out "$BUILD/fueleconomy.db" \
         ${lmv:+--last-modified "$lmv"} ${lme:+--emissions-last-modified "$lme"} > "$LOGS/fueleconomy-build.json" 2> "$LOGS/fueleconomy-build.err"; then
-      publish fueleconomy "$BUILD/fueleconomy.db"
-    else build_failed fueleconomy "EPA fuel economy build"; fi
+      publish fueleconomy "$BUILD/fueleconomy.db" --hold-source-on-failure
+    else epa_failed "EPA fuel economy build failed: $(tail -c 600 "$LOGS/fueleconomy-build.err" 2>/dev/null | tr '\n' ' ')"; fi
   else
-    note fueleconomy unchanged "EPA's files unchanged" --confirmed
+    note fueleconomy unchanged "EPA's files are the ones the published copy was built from" --confirmed
   fi
 }
 

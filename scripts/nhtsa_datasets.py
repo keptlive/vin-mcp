@@ -11,6 +11,8 @@ whole chain.
   nhtsa_datasets.py publish DATASET BUILT --publish DIR [--dl DIR] [--source-date ISO] [--extra JSON]
       (build server) gate BUILT against the copy published now, then publish it as DIR/<name>.<sha12>.db with the
       manifest DIR/<dataset>.json; keeps the previous version for pulls in flight. A failed gate keeps the old copy.
+  nhtsa_datasets.py built-from DATASET --publish DIR --dl DIR
+      (build server) exit 0 when the published copy was built from exactly the source files now in DIR (MD5s), else 1.
   nhtsa_datasets.py note DATASET RESULT [--message TEXT] [--confirmed] [--source-modified HTTPDATE|ISO] --publish DIR
       (build server) record one dataset's outcome in DIR/builder-status.json (read by the web server's check).
   nhtsa_datasets.py check [--state DIR] [--data DIR] [--dry-run] [--now ISO]
@@ -103,11 +105,15 @@ DATASETS = {
                    'lookup': ['tbl', 'id', 'name'], 'rule_fix': None},
         'counts': {'patterns': 'SELECT count(*) FROM pattern', 'wmis': 'SELECT count(*) FROM wmi'},
         'floor': {'patterns': 1200000, 'wmis': 12000}},
-    # EPA's fuel economy data (fueleconomy.gov): EPA changed vehicles.csv on 4 and 20 November 2026; built weekly. The
-    # fuel matcher (lib/fueleconomy-index.mjs) reads vehicles + emissions, the research lookups (lib/epa-local.mjs)
-    # records + emission_rows. 2026-11-28: 50,744 configurations, 56,558 emission rows.
+    # EPA's fuel economy data (fueleconomy.gov): EPA changed vehicles.csv on 4 and 20 November 2026; checked daily (two
+    # HEAD requests), built when a file changed. The fuel matcher (lib/fueleconomy-index.mjs) reads vehicles +
+    # emissions, the research lookups (lib/epa-local.mjs) records + emission_rows. 2026-11-28: 50,744 configurations,
+    # 56,558 emission rows. older_format: a file in the format before 2026-11-28 (schema 1, built by hand) still serves
+    # the fuel matcher; it is reported as such, never as unreadable, and mails nothing until an install replaces it.
     'fueleconomy': {
-        'file': 'fueleconomy.db', 'mode': 'epa', 'publisher': 'EPA', 'confirm_hours': 7 * 24 + 12, 'source_days': 30,
+        'file': 'fueleconomy.db', 'mode': 'epa', 'publisher': 'EPA', 'confirm_hours': 24, 'source_days': 30,
+        'older_format': 'a fueleconomy.db in the format before 2026-11-28 (schema 1, built by hand): it serves the '
+                        'fuel matcher, not the research lookups; the next install of an EPA build replaces it',
         'source': 'vehicles.csv.zip + emissions.csv.zip (' + EPA + ', fueleconomy.gov)',
         'sources': ['vehicles.csv.zip', 'emissions.csv.zip'],
         'tables': {'vehicles': ['id', 'year', 'make_key', 'make', 'model', 'baseModel', 'drive', 'trany', 'atvType', 'fuelType', 'fuelType1',
@@ -335,10 +341,33 @@ def source_info(name, dl):
                 if line.lower().startswith('etag:'):
                     etag = line.split(':', 1)[1].strip().strip('"')
         seen = Path(dl) / (n + '.seen')  # NHTSA's Last-Modified at the latest check (re-stamped files keep their content)
+        md5 = Path(dl) / (n + '.md5')  # written by fetch() with the file
         out.append({'name': n, 'last_modified': iso(parse_date(lm.read_text().strip())) if lm.exists() else None,
                     'seen_modified': iso(parse_date(seen.read_text().strip())) if seen.exists() else None,
-                    'etag': etag, 'size': p.stat().st_size})
+                    'etag': etag, 'size': p.stat().st_size, 'md5': md5.read_text().strip() or None if md5.exists() else None})
     return out
+
+
+def built_from_downloads(name, publish_dir, dl):
+    """True when the published copy was built from exactly the source files now in dl: each file's MD5 as recorded in
+    the manifest's source_files (a manifest without MD5s: the ETag and size). False when nothing is published, a file
+    is missing or one differs. nhtsa-build.sh epa rebuilds unless this holds, so a run that downloaded one file and
+    failed on the other, or whose build failed the gate, is retried by the next run instead of counting as unchanged."""
+    m = read_json(Path(publish_dir) / f'{name}.json')
+    if not m or not m.get('source_files'):
+        return False
+    built = {s.get('name'): s for s in m['source_files']}
+    now = {s['name']: s for s in source_info(name, dl)}
+    if not now or set(now) != set(built):
+        return False
+    for n, s in now.items():
+        b = built[n]
+        if b.get('md5') and s.get('md5'):
+            if b['md5'] != s['md5']:
+                return False
+        elif not (s.get('etag') and b.get('etag') == s['etag'] and b.get('size') == s['size']):
+            return False
+    return True
 
 
 def newest_seen(name, dl):
@@ -382,8 +411,10 @@ def git_commit(repo=ROOT):
     return 'v' + v if v else None
 
 
-def publish(name, built, publish_dir, dl=None, source_date=None, extra=None, max_drop=0.03, known=True, repo=ROOT, keep=2):
-    """Gate `built` against the published copy, then publish it (hard link) with its manifest. Returns (ok, manifest|gate)."""
+def publish(name, built, publish_dir, dl=None, source_date=None, extra=None, max_drop=0.03, known=True, repo=ROOT, keep=2,
+            hold_source_on_failure=False):
+    """Gate `built` against the published copy, then publish it (hard link) with its manifest. Returns (ok, manifest|gate).
+    hold_source_on_failure (EPA): a failed gate leaves the recorded source date as it was (the file was not built)."""
     publish_dir = Path(publish_dir)
     publish_dir.mkdir(parents=True, exist_ok=True)
     spec = DATASETS[name]
@@ -394,7 +425,7 @@ def publish(name, built, publish_dir, dl=None, source_date=None, extra=None, max
     newest_src = max((s['last_modified'] for s in srcs if s['last_modified']), default=None)
     seen = newest_seen(name, dl) or newest_src
     if not g['ok']:
-        note(publish_dir, name, 'gate_failed', '; '.join(g['failures']), source_modified=seen)
+        note(publish_dir, name, 'gate_failed', '; '.join(g['failures']), source_modified=None if hold_source_on_failure else seen)
         return False, g
     sha = sha256_file(built)
     if current and current.get('sha256') == sha:
@@ -452,17 +483,35 @@ def status_lines(data, state, now=None):
             else:  # installed by hand (before this refresh existed): read the file itself
                 try:
                     m = file_meta(name, path)
-                    line.update({'source_date': m.get('source_date'), 'built_at': m.get('built_at'), 'rows': counts_of(name, path),
+                    older = older_format(name, m)
+                    rows = counts_of(name, path, skip_missing=bool(older))
+                    if older and not rows:
+                        raise sqlite3.OperationalError(f"no table of {list(spec['counts'])}: not an older {name} file either")
+                    line.update({'source_date': m.get('source_date'), 'built_at': m.get('built_at'), 'rows': rows,
                                  'latest_record_date': m.get('latest_record_date'), 'release': m.get('release')})
-                    line['state'] = 'manual'
+                    line['state'] = 'older_format' if older else 'manual'
+                    if older:
+                        line['note'] = older
                 except (sqlite3.Error, ValueError, KeyError) as e:
                     line.update({'state': 'unreadable', 'error': str(e)[:200]})
                 line['confirmed_at'] = line.get('built_at')
+            # the freshness rule of the check (problems: stale-<dataset>), as a time: GET /api/health reads it
+            conf = parse_date(line.get('confirmed_at'))
+            if conf and line['state'] in ('installed', 'manual'):
+                line['stale_after'] = iso(conf + datetime.timedelta(hours=2 * spec['confirm_hours']))
             line = {k: v for k, v in line.items() if v is not None}
         if b:
             line['builder'] = {k: b.get(k) for k in ('result', 'at', 'message', 'confirmed_at', 'source_modified', 'published_sha256') if b.get(k)}
         lines.append(line)
     return lines
+
+
+def older_format(name, meta):
+    """The dataset's note when an installed file is in an older format it accepts (DATASETS[...]['older_format']), else None."""
+    spec = DATASETS[name]
+    if spec.get('older_format') and any(meta.get(k) != v for k, v in spec.get('meta', {}).items()):
+        return spec['older_format']
+    return None
 
 
 def write_status(data, state):
@@ -503,18 +552,22 @@ def problems(data, state, now=None):
         if line['state'] in ('missing', 'unreadable'):
             out.append((f'missing-{name}', f'{name} is {line["state"]}', f"data/{spec['file']} is {line['state']} on the web server. {line.get('error', '')}"))
             continue
+        b = line.get('builder') or {}
+        # A copy in an older format the dataset accepts (older_format) is replaced by the next install: its own age is
+        # not reported. A failed build or a published build not installed still is (below).
+        copy_rules = line['state'] != 'older_format'
         conf = parse_date(line.get('confirmed_at'))
         limit = 2 * spec['confirm_hours']
-        if not conf or hours(now, conf) > limit:
+        stale_after = parse_date(line.get('stale_after'))
+        if copy_rules and (not conf or not stale_after or now > stale_after):
             out.append((f'stale-{name}', f'{name} not refreshed for {hours(now, conf) / 24:.1f} days' if conf else f'{name} never refreshed',
                         f"The installed copy of {name} was last confirmed against {spec.get('publisher', 'NHTSA')}'s source at {iso(conf) or 'never'} "
                         f"(limit {limit} h = twice the {spec['confirm_hours']} h refresh cycle). Source: {spec['source']}.\n"
                         f"Installed: source date {line.get('source_date')}, built {line.get('built_at')}, rows {json.dumps(line.get('rows'))}.\n"
                         f"Build server says: {json.dumps(line.get('builder', {}))}"))
-        b = line.get('builder') or {}
         src = parse_date(b.get('source_modified') or line.get('source_date'))
         src_limit = 2 * spec['source_days'] + 1
-        if src and hours(now, src) / 24 > src_limit:
+        if copy_rules and src and hours(now, src) / 24 > src_limit:
             pub_name = spec.get('publisher', 'NHTSA')
             out.append((f'source-{name}', f"{pub_name}'s {name} source unchanged for {hours(now, src) / 24:.0f} days",
                         f"{spec['source']}: newest {pub_name} change seen {iso(src)} (normally at least every {spec['source_days']} day(s); "
@@ -560,6 +613,9 @@ def main(argv=None):
     p.add_argument('dataset', choices=ORDER); p.add_argument('built'); p.add_argument('--publish', required=True)
     p.add_argument('--dl'); p.add_argument('--source-date'); p.add_argument('--extra', default='{}')
     p.add_argument('--max-drop', type=float, default=0.03); p.add_argument('--no-known-answers', action='store_true')
+    p.add_argument('--hold-source-on-failure', action='store_true')
+    bf = sub.add_parser('built-from')
+    bf.add_argument('dataset', choices=ORDER); bf.add_argument('--publish', required=True); bf.add_argument('--dl', required=True)
     n = sub.add_parser('note')
     n.add_argument('dataset', choices=ORDER); n.add_argument('result'); n.add_argument('--publish', required=True)
     n.add_argument('--message', default=''); n.add_argument('--confirmed', action='store_true'); n.add_argument('--source-modified')
@@ -575,9 +631,14 @@ def main(argv=None):
         print(json.dumps(r, indent=1))
         return 0 if r['ok'] else 1
     if a.cmd == 'publish':
-        ok, r = publish(a.dataset, a.built, a.publish, a.dl, a.source_date, json.loads(a.extra), a.max_drop, not a.no_known_answers)
+        ok, r = publish(a.dataset, a.built, a.publish, a.dl, a.source_date, json.loads(a.extra), a.max_drop, not a.no_known_answers,
+                        hold_source_on_failure=a.hold_source_on_failure)
         print(json.dumps(r, indent=1))
         return 0 if ok else 1
+    if a.cmd == 'built-from':
+        same = built_from_downloads(a.dataset, a.publish, a.dl)
+        print('built from these files' if same else 'not built from these files')
+        return 0 if same else 1
     if a.cmd == 'note':
         print(json.dumps(note(a.publish, a.dataset, a.result, a.message, a.confirmed, a.source_modified, a.dl)))
         return 0

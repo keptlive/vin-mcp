@@ -1,8 +1,8 @@
 [Unit]
-Description=Weekly EPA fuel economy build (a HEAD request per file; downloads only when EPA changed it)
+Description=Daily EPA fuel economy check (a HEAD request per file; downloads and builds only when EPA changed a file)
 
 [Timer]
-OnCalendar=Sat *-*-* 08:20:00 UTC
+OnCalendar=*-*-* 08:20:00 UTC
 RandomizedDelaySec=20min
 Persistent=true
 
