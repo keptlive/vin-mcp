@@ -25,7 +25,7 @@ await symlink(path.join(root,'node_modules'),path.join(stage,'node_modules'),'di
  const code="import importlib.util,sys;s=importlib.util.spec_from_file_location('i',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);m.build(sys.argv[2],sys.argv[3],None,sys.argv[4])";
  const run=spawnSync('python3',['-c',code,path.join(root,'scripts/import-tire-placards.py'),src,path.join(stage,'data','tire-placards.db'),specs],{encoding:'utf8'});if(run.status!==0)throw Error(run.stderr);}
 const port=23291, base=`http://127.0.0.1:${port}`;
-const env={...process.env,JWT_SECRET:'isolated-test-secret',ADMIN_KEY:'a'.repeat(64),NODE_ENV:'production'};
+const env={...process.env,JWT_SECRET:'isolated-test-secret',ADMIN_KEY:'a'.repeat(64),NODE_ENV:'production',NHTSA_STATE:path.join(stage,'state')};
 const child=spawn(process.execPath,['--import',path.join(stage,'tests/mock-upstream.mjs'),path.join(stage,'server.mjs'),'--http','--port',String(port)],{cwd:stage,env,stdio:['ignore','ignore','pipe']});
 let stderr='';child.stderr.on('data',b=>stderr+=b);
 test.after(async()=>{child.kill();await new Promise(resolve=>child.once('exit',resolve));await rm(stage,{recursive:true,force:true});});
@@ -87,7 +87,16 @@ test('an account can be deleted with its password, and its data goes with it',as
  assert.equal((await del({},t)).status,400);
  assert.equal((await del({password:'not-the-password'},t)).status,401);
  assert.equal((await(await req('/api/auth/me',undefined,t)).json()).email,creds.email);
+ // security events: this address's (as entered, any case) and another address that contains it (2026-11-28 review:
+ // a substring match deleted those too). From another IP address, so the rate limits of the steps above do not apply.
+ const other=(p,b)=>fetch(base+p,{method:'POST',headers:{'content-type':'application/json','x-forwarded-for':'203.0.113.50'},body:JSON.stringify(b)});
+ assert.equal((await other('/api/auth/login',{email:'not-delete-me@example.invalid',password:'x-password'})).status,401);
+ assert.equal((await other('/api/auth/register',{email:'DELETE-ME@example.invalid',password:'fixture-password'})).status,409);
+ assert.equal((await other('/api/auth/login',{email:'delete-me@example.invalid',password:'wrong-password'})).status,401);
+ const events=async()=>(await(await fetch(base+'/api/admin/security',{headers:{'x-admin-key':'a'.repeat(64)}})).json()).events.map(e=>e.detail).filter(d=>/delete-me@/i.test(d));
+ assert.deepEqual((await events()).sort(),['DELETE-ME@example.invalid','unknown email: not-delete-me@example.invalid','wrong password for: delete-me@example.invalid']);
  res=await del({password:'fixture-password'},t);assert.equal(res.status,200);assert.deepEqual(await res.json(),{deleted:true});
+ assert.deepEqual(await events(),['unknown email: not-delete-me@example.invalid']);
  assert.equal((await req('/api/auth/me',undefined,t)).status,404);
  assert.equal((await req('/api/auth/login',creds)).status,401);
 });
@@ -314,6 +323,10 @@ test('addresses people ask for redirect to the page that has it; /api/health giv
  // the stage has only the fixture tire placard file
  assert.deepEqual([h.data.tire_placards.installed,h.data.tire_placards.refresh,h.data.tire_placards.source_date],[true,'by hand',null]);
  assert.match(h.data.tire_placards.built_at,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
- assert.deepEqual([h.data.vpic.installed,h.data.vpic.refresh,h.data.fueleconomy.refresh],[false,'monthly','weekly']);
+ assert.deepEqual([h.data.vpic.installed,h.data.vpic.refresh,h.data.fueleconomy.refresh],[false,'monthly','daily']);
  assert.doesNotMatch(JSON.stringify(h),/\/(opt|root|tmp|home|srv)\/|\.db\b|secret|token|ip"/i);
+ // the hourly install's status lines say a refreshed file is past the check's rule: health says so
+ const {mkdir,writeFile}=await import('node:fs/promises');await mkdir(path.join(stage,'state'),{recursive:true});
+ await writeFile(path.join(stage,'state','status.jsonl'),JSON.stringify({dataset:'nhtsa-complaints',state:'installed',confirmed_at:'2026-01-01T00:00:00Z',stale_after:'2026-01-03T00:00:00Z'})+'\n');
+ const s=await (await fetch(base+'/api/health')).json();assert.deepEqual([s.status,s.stale,s.data.complaints.stale_after],['stale',['complaints'],'2026-01-03T00:00:00Z']);
 });

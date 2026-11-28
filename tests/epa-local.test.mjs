@@ -2,13 +2,13 @@
 // shape, and ask FuelEconomy.gov only when the copy cannot answer (lib/epa-local.mjs, lib/research.mjs).
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
 import { catalog, epaRecord, emissions } from '../lib/research.mjs';
-import { optionText, serviceDate, epaFallbackReason, localMenu } from '../lib/epa-local.mjs';
+import { optionText, serviceDate, epaFallbackReason, localMenu, epaLocalInfo, EPA_LIVE_ONLY_FIELDS } from '../lib/epa-local.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), 'vin-epa-local-'));
@@ -53,7 +53,8 @@ let answer = () => new Response('', { status: 503 });
 const original = globalThis.fetch;
 globalThis.fetch = async url => { calls.push(String(url)); return answer(String(url)); };
 after(() => { globalThis.fetch = original; });
-const opts = { file, now: NOW };
+const noState = join(dir, 'no-state');  // no status.jsonl: the copy counts as confirmed when it was built
+const opts = { file, now: NOW, state: noState };
 
 test('option text and dates follow the web service', () => {
   assert.equal(optionText({ trany: 'Automatic (S8)', cylinders: 4, displ: 2, atvType: 'Diesel', tCharger: 'T' }), 'Auto (S8), 4 cyl, 2.0 L, Diesel, Turbo');
@@ -92,8 +93,16 @@ test('a vehicle record and its emissions have every CSV column, ISO dates and ea
   // one row: an object, as the service sends it; none: null
   assert.equal((await epaRecord('38001', opts)).data.emissionsList.emissionsInfo.standard, 'T3B30');
   assert.equal((await epaRecord('39690', opts)).data.emissionsList, null);
+  // the answer says what it lacks next to the live service's record, and that the fuel costs are EPA's file values
+  assert.equal(r.data_source.live_only_fields_absent.length, 19);
+  assert.deepEqual(r.data_source.live_only_fields_absent, EPA_LIVE_ONLY_FIELDS);
+  assert.ok(EPA_LIVE_ONLY_FIELDS.every(f => !(f in r.data)));
+  assert.match(r.data_source.note, /19 fields only the live service sends are absent/);
+  assert.match(r.data_source.note, /fuelCost08 and youSaveSpend are EPA's file values .* recomputes with current prices/);
   const e = await emissions('39691', opts);
   assert.deepEqual([e.available, e.data_source.source, e.data.emissionsInfo.length], [true, 'mcp_vin_epa_local', 2]);
+  assert.match(e.data_source.note, /in the file's order/);
+  assert.equal((await catalog('year', {}, opts)).data_source.note, undefined);
   assert.equal((await emissions('39690', opts)).data, null);
   assert.deepEqual(calls, []);
 });
@@ -117,15 +126,33 @@ test('the live service answers what the copy lacks, and says why', async () => {
   assert.deepEqual([none.data_source.fallback_reason, none.data_source.local_file_date, calls.length], ['dataset_not_installed', null, 1]);
 });
 
-test('a copy older than 90 days asks the live service first, and is used again when it fails', async () => {
+test('a copy not confirmed against EPA for 90 days asks the live service first, and is used again when it fails', async () => {
   const later = new Date('2027-03-01T00:00:00Z');
-  assert.equal(epaFallbackReason({ available: true, info: { file_date: '2026-11-20T14:30:38Z' } }, later), 'dataset_stale');
-  assert.equal(epaFallbackReason({ available: true, info: { file_date: null } }, later), 'dataset_date_unknown');
+  assert.equal(epaFallbackReason({ available: true, info: { confirmed_at: '2026-11-20T14:30:38Z' } }, later), 'dataset_stale');
+  assert.equal(epaFallbackReason({ available: true, info: { confirmed_at: '2027-02-27T08:30:00Z', file_date: '2026-08-01T00:00:00Z' } }, later), null);  // a quiet EPA is no stale copy
+  assert.equal(epaFallbackReason({ available: true, info: { confirmed_at: null, file_date: '2026-11-20T14:30:38Z' } }, later), 'dataset_date_unknown');
+  // no status line: confirmed when built (the fixture was built just now), so 91 days on it is stale
+  const built = epaLocalInfo({ file, state: noState }).built_at;
+  assert.equal(epaLocalInfo({ file, state: noState }).confirmed_at, built);
+  const stale = new Date(Date.parse(built) + 91 * 86_400_000);
   calls = [];
   answer = () => new Response('', { status: 503 });
-  const r = await epaRecord('39690', { file, now: later });
+  const r = await epaRecord('39690', { file, now: stale, state: noState });
   assert.deepEqual([r.available, r.data.comb08, r.data_source.source, r.data_source.fallback_reason, r.data_source.live_api], [true, '29', 'mcp_vin_epa_local', 'dataset_stale', 'failed']);
+  assert.match(r.data_source.note, /^The live FuelEconomy\.gov service was asked .* this is the local copy\. From EPA's files/);
   assert.equal(calls.length, 1);
+  // the web server's status line (the build server's daily check) confirmed this very build yesterday: the copy answers
+  const state = join(dir, 'state');
+  mkdirSync(state, { recursive: true });
+  const confirmed = new Date(stale.getTime() - 86_400_000).toISOString();
+  writeFileSync(join(state, 'status.jsonl'), JSON.stringify({ dataset: 'vpic', state: 'installed' }) + '\n' +
+    JSON.stringify({ dataset: 'fueleconomy', state: 'installed', built_at: built, confirmed_at: confirmed }) + '\n');
+  calls = [];
+  const ok = await epaRecord('39690', { file, now: stale, state });
+  assert.deepEqual([ok.data_source.source, ok.data_source.fallback_reason, ok.data_source.confirmed_at, calls.length], ['mcp_vin_epa_local', null, confirmed, 0]);
+  // a status line about another build does not count for this file
+  writeFileSync(join(state, 'status.jsonl'), JSON.stringify({ dataset: 'fueleconomy', state: 'installed', built_at: '2026-01-01T00:00:00+00:00', confirmed_at: confirmed }) + '\n');
+  assert.equal(epaLocalInfo({ file, state }).confirmed_at, built);
   // a file built by the importer before 2026-11-28 (schema 1, no full records) is not used for these lookups
   const old = join(dir, 'schema1.db'), db = new Database(old);
   db.exec("CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT); INSERT INTO metadata VALUES('source', '{\"model_years\": [1984, 2026]}')");

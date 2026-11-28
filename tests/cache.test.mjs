@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync, renameSync, rmSync, copyFileSync, existsSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { LRUCache, FALLBACK_TTL_MS, clearFileStamps, nhtsaFallback, fuelFallback, reportHasFallback, vinCache, recallCache, ratingCache, fuelCache, complaintCache } from '../lib/cache.mjs';
+import { LRUCache, FALLBACK_TTL_MS, SETTLE_MS, clearFileStamps, refreshFileStamps, nhtsaFallback, fuelFallback, reportHasFallback, vinCache, recallCache, ratingCache, fuelCache, complaintCache } from '../lib/cache.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), 'vin-cache-'));
@@ -61,6 +61,32 @@ test('an entry is dropped once a data file it came from is replaced (rename over
   clearFileStamps();
   c2.prune();
   assert.equal(c2.size, 0);
+});
+
+// The 2026-11-28 review: the readers keep a replaced file open up to 60 s, so an answer read from the OLD file could
+// be stored after the swap was noticed, carry the NEW file's identity, and be served for its full time (6-24 h).
+test('an answer finished just after a replaced file is noticed is not kept: it may come from the old file', async () => {
+  const file = join(dir, 'settle.db');
+  writeFileSync(file, 'v1');
+  const cache = new LRUCache(10, HOUR, { files: () => [file], settleMs: 300 });
+  clearFileStamps();
+  cache.set('before', 'answer from v1');
+  assert.equal(cache.get('before'), 'answer from v1');
+  writeFileSync(join(dir, 'settle.db.new'), 'v2-longer');
+  renameSync(join(dir, 'settle.db.new'), file);
+  refreshFileStamps();  // the next lookup stats again, as it does 30 s later
+  cache.set('late', 'read from v1 by a reader that has not reopened the file yet');
+  assert.equal(cache.get('late'), undefined);
+  assert.equal(cache.get('before'), undefined);
+  await new Promise(resolve => setTimeout(resolve, 350));  // the readers have reopened the file by now
+  cache.set('after', 'answer from v2');
+  assert.equal(cache.get('after'), 'answer from v2');
+  // the default outlasts the readers' 60 s reopen plus a report's 30 s wait for complaints
+  assert.ok(SETTLE_MS >= 90_000);
+  // the first sight of a file is no replacement: answers are cached at once
+  const fresh = new LRUCache(10, HOUR, { files: () => [join(dir, 'never-replaced.db')] });
+  fresh.set('k', 'v');
+  assert.equal(fresh.get('k'), 'v');
 });
 
 // The 2026-11-28 audit: reports kept showing safety_ratings from NHTSA's live API with fallback_reason

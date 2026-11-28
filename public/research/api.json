@@ -26,7 +26,7 @@
     {
       "method": "GET",
       "path": "/api/research/epa/{id}",
-      "description": "EPA configuration, not an exact VIN match"
+      "description": "EPA configuration, not an exact VIN match. From mcp.vin's copy of EPA's files: data_source.note says the 19 fields only the live fueleconomy.gov service sends are absent (data_source.live_only_fields_absent) and that fuelCost08 and youSaveSpend are EPA's file values, which the live service recomputes with current fuel prices"
     },
     {
       "method": "GET",

@@ -1,11 +1,11 @@
 // GET /api/health reads each data file's dates from the file's own metadata (lib/health.mjs).
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { fileDates, isoDate } from '../lib/health.mjs';
+import { fileDates, isoDate, health } from '../lib/health.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'vin-health-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -40,4 +40,30 @@ test('each importer\'s metadata gives a source date and a built date', () => {
   assert.deepEqual(fileDates(make('evidence.db', 'metadata', { source: { generated_at: '2026-11-17T16:10:37+00:00' } })), { source_date: null, built_at: '2026-11-17T16:10:37Z' });
   assert.deepEqual(fileDates(make('placards.db', 'metadata', { source: { sources: { nhtsa_crash_test: 10 }, dataset_generated_at: '2026-11-17T16:13:45+00:00', indexed_at: '2026-11-17T16:13:50+00:00' } })),
     { source_date: null, built_at: '2026-11-17T16:13:50Z' });
+});
+
+// The 2026-11-28 review: health said "ok" while a refreshed file was past the freshness check's own rule.
+test('status is "stale" when a file the refresh installed is past the check\'s rule; hand-built files never count', () => {
+  const state = join(dir, 'state');
+  mkdirSync(state, { recursive: true });
+  const line = (dataset, st, staleAfter, extra = {}) => JSON.stringify({ dataset, state: st, confirmed_at: '2026-11-27T12:00:00Z', ...(staleAfter ? { stale_after: staleAfter } : {}), ...extra });
+  const write = lines => writeFileSync(join(state, 'status.jsonl'), lines.join('\n') + '\n');
+  const now = new Date('2026-11-29T13:00:00Z');
+  write([line('nhtsa-recalls', 'installed', '2026-11-29T12:00:00Z'), line('vpic', 'installed', '2026-12-30T00:00:00Z'),
+    line('fueleconomy', 'installed', '2026-11-29T12:00:00Z'), line('nhtsa-ratings', 'installed', null)]);
+  let h = health(now, { state });
+  assert.deepEqual([h.status, h.stale], ['stale', ['recalls', 'fueleconomy']]);
+  assert.deepEqual([h.data.recalls.confirmed_at, h.data.recalls.stale_after, h.data.vpic.stale_after], ['2026-11-27T12:00:00Z', '2026-11-29T12:00:00Z', '2026-12-30T00:00:00Z']);
+  assert.equal(h.data.ratings.stale_after, undefined);  // a line from before stale_after existed: not judged
+  // the same moment an hour earlier: within the rule
+  h = health(new Date('2026-11-29T11:59:00Z'), { state });
+  assert.deepEqual([h.status, h.stale], ['ok', undefined]);
+  // copies put there by hand (a refreshed dataset not yet installed by the refresh, an older EPA file) and the
+  // datasets built by hand never make it stale
+  write([line('nhtsa-recalls', 'manual', '2026-11-01T00:00:00Z'), line('fueleconomy', 'older_format', null), line('tire-placards', 'installed', '2026-11-01T00:00:00Z')]);
+  h = health(now, { state });
+  assert.deepEqual([h.status, h.stale], ['ok', undefined]);
+  assert.equal(h.data.tire_placards.refresh, 'by hand');
+  // no status file (development, a server without the refresh): ok
+  assert.equal(health(now, { state: join(dir, 'no-state') }).status, 'ok');
 });
