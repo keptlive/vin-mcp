@@ -15,8 +15,10 @@ const CAMPAIGNS = {
   'F-150 REGULAR CAB': [['15V100000', '01/02/2015']],
   'F-150 SUPERCAB': [['15V100000', '01/02/2015'], ['15V200000', '02/02/2015']],
   PROMASTER: [['25V500000', '01/02/2025']],
+  'EQUINOX EV': [['24V900000', '01/02/2024']],
+  EQUINOX: [['24V901000', '02/02/2024'], ['24V900000', '01/02/2024']],   // 24V900000 is filed under both names
 };
-const COMPLAINTS = { 'WRANGLER 4XE': 2, WRANGLER: 40, 'SUBURBAN 1500': 3, SUBURBAN: 5 };
+const COMPLAINTS = { 'WRANGLER 4XE': 2, WRANGLER: 40, 'SUBURBAN 1500': 3, SUBURBAN: 5, 'EQUINOX EV': 4, EQUINOX: 30 };
 
 function stub() {
   const original = globalThis.fetch;
@@ -26,7 +28,7 @@ function stub() {
     asked.push(u.pathname + ' ' + (u.searchParams.get('model') || ''));
     const model = (u.searchParams.get('model') || '').toUpperCase();
     if (u.pathname.endsWith('/products/vehicle/models')) {
-      return Response.json({ results: ['SILVERADO', 'SILVERADO 1500', 'SILVERADO 2500', 'F-150 REGULAR CAB', 'F-150 SUPERCAB', 'PROMASTER'].map(model => ({ model })) });
+      return Response.json({ results: ['SILVERADO', 'SILVERADO 1500', 'SILVERADO 2500', 'F-150 REGULAR CAB', 'F-150 SUPERCAB', 'PROMASTER', 'EQUINOX', 'EQUINOX EV'].map(model => ({ model })) });
     }
     if (u.pathname.endsWith('/recallsByVehicle') && model === 'BROKEN') return new Response('down', { status: 503 });
     if (u.pathname.endsWith('/recallsByVehicle')) {
@@ -148,5 +150,22 @@ test('complaints under two names of the same vehicle are one list, counted once 
     assert.equal(c.complaints.length, 8);
     assert.deepEqual([...new Set(c.complaints.map(x => x.nhtsa_model))].sort(), ['SUBURBAN', 'SUBURBAN 1500']);
     assert.equal(c.related_names, undefined);
+  } finally { s.restore(); }
+});
+
+test('a battery-electric vehicle\'s plain nameplate (EQUINOX for an EQUINOX EV) is related, not counted', async () => {
+  const s = stub();
+  try {
+    const names = { match: 'exact', names: ['EQUINOX EV'], general: [], siblings: ['EQUINOX'], rule: 'model_powertrain', rules: ['model_powertrain'], basis: ['EV (the VIN\'s powertrain)'], unknown: [],
+      note: 'Filed as EQUINOX EV by NHTSA\'s recall data: EV (the VIN\'s powertrain).', decoded_model: 'Equinox' };
+    const r = await modelYearRecalls('CHEVROLET', 'Equinox', 2024, names);
+    assert.equal(r.count, 1);
+    assert.equal(r.count_by_name, undefined);
+    assert.deepEqual(r.related_models.models.map(m => [m.nhtsa_model, m.match, m.count]), [['EQUINOX', 'plain_name', 1]]);   // 24V900000 counted once, as EQUINOX EV
+    assert.match(r.count_note, /NHTSA files 1 more campaign for this make and year under related model names.*may or may not apply/);
+    const c = await modelYearComplaints('CHEVROLET', 'Equinox', 2024, { ...names, note: 'Filed as EQUINOX EV by NHTSA\'s complaint data.' });
+    assert.deepEqual([c.count, c.complaints.length, c.count_by_name], [4, 4, undefined]);
+    assert.deepEqual(c.related_models, { available: true, count: 30, models: [{ nhtsa_model: 'EQUINOX', match: 'plain_name', count: 30 }] });
+    assert.match(c.count_note, /30 more complaints for this make and year under EQUINOX, the plain model name shared with other versions \(related_models\)\. They may or may not apply/);
   } finally { s.restore(); }
 });

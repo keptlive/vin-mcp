@@ -42,6 +42,11 @@ with zipfile.ZipFile(d / 'post.zip', 'w') as z:
         rcl('14', '24V744000', 'HONDA', 'CR-V HYBRID', '2024', 'STEERING', dnd='Yes'),
         rcl('15', '24E001000', 'HONDA', 'CR-V', '2024', 'EQUIPMENT', rtype='E', rcdate='20240101'),
         rcl('16', '23V100000', 'HONDA', 'CR-V', '2023', 'SERVICE BRAKES', rcdate='20230301'),
+        rcl('17', '24V900000', 'CHEVROLET', 'EQUINOX EV', '2024', 'ELECTRICAL SYSTEM'),
+        rcl('18', '24V901000', 'CHEVROLET', 'EQUINOX', '2024', 'ENGINE'),
+        rcl('19', '23V500000', 'FORD', 'F-150 LIGHTNING BEV', '2023', 'ELECTRICAL SYSTEM'),
+        rcl('20', '23V501000', 'FORD', 'F-150', '2023', 'ENGINE'),
+        rcl('21', '24V600000', 'NISSAN', 'ARIYA', '2024', 'STEERING'),
     ]) + '\r\n')
 cc = load('cc', 'harvest-nhtsa-recall-campaigns.py')
 cs = cc.open_state(d / 'campaigns.db')
@@ -58,6 +63,8 @@ with zipfile.ZipFile(d / 'cmpl.zip', 'w') as z:
         cmpl(2, 11000001, 'HONDA', 'CR-V', '2024', 'ENGINE', 'BRAKES SQUEAL.', '20240110'),
         cmpl(3, 11000003, 'HONDA', 'CR-V', '2024', 'AIR BAGS', 'AIR BAG LIGHT.', '20240110', faildate='', crash='Y'),
         cmpl(4, 11000002, 'HONDA', 'CR-V', '2024', 'STEERING:COLUMN', 'HEAVY STEERING.', '20240301'),
+        cmpl(5, 11000005, 'CHEVROLET', 'EQUINOX EV', '2024', 'ELECTRICAL SYSTEM', 'NO CHARGE.', '20240301'),
+        cmpl(6, 11000006, 'CHEVROLET', 'EQUINOX', '2024', 'ENGINE', 'OIL LEAK.', '20240301'),
     ]) + '\r\n')
 load('c', 'import-nhtsa-complaints.py').build(d / 'cmpl.zip', d / 'nhtsa-complaints.db', 'Thu, 26 Nov 2026 10:13:32 GMT')
 h = load('h', 'harvest-nhtsa-ratings.py')
@@ -237,6 +244,19 @@ test('the names each local copy lists for a make and year, and a VIN resolved am
   const h23 = nhtsaSourceNames({ ...hybrid, vehicle: { ...hybrid.vehicle, year: 2023, model: 'CR-V Hybrid' } }, opts);
   assert.deepEqual([h23.recalls.match, h23.recalls.general_only, h23.recalls.general], ['none', true, ['CR-V']]);
   assert.match(h23.recalls.note, /lists nothing under the name CR-V Hybrid for 2023: it files the model under CR-V/);
+  // a battery-electric VIN (the decode's fuel type and electrification) filed under its own name that year: the plain
+  // name is the combustion model sharing the nameplate, a sibling (related), not the general name
+  const bev = (make, model, year, body, vtype) => ({ vehicle: { year, make, model, body_class: body, vehicle_type: vtype },
+    engine: { fuel_type: 'Electric', ev_type: 'BEV (Battery Electric Vehicle)' }, transmission: {}, dimensions: {}, raw: {} });
+  const eqx = nhtsaSourceNames(bev('CHEVROLET', 'Equinox', 2024, 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', 'MULTIPURPOSE PASSENGER VEHICLE (MPV)'), opts);
+  assert.deepEqual([eqx.recalls.names, eqx.recalls.general, eqx.recalls.siblings], [['EQUINOX EV'], [], ['EQUINOX']]);
+  assert.deepEqual([eqx.complaints.names, eqx.complaints.general, eqx.complaints.siblings], [['EQUINOX EV'], [], ['EQUINOX']]);
+  const lightning = nhtsaSourceNames(bev('FORD', 'F-150', 2023, 'Pickup', 'TRUCK'), opts);
+  assert.deepEqual([lightning.recalls.names, lightning.recalls.general, lightning.recalls.siblings], [['F-150 LIGHTNING BEV'], [], ['F-150']]);
+  // a hybrid keeps the plain name as its general name (above: CR-V HYBRID + CR-V); an electric vehicle whose source has
+  // only the plain name keeps it as the general name alone
+  const ariya = nhtsaSourceNames(bev('NISSAN', 'Ariya Hatchback', 2024, 'Hatchback/Liftback/Notchback', 'MULTIPURPOSE PASSENGER VEHICLE (MPV)'), opts);
+  assert.deepEqual([ariya.recalls.match, ariya.recalls.general_only, ariya.recalls.general, ariya.recalls.siblings], ['none', true, ['ARIYA'], undefined]);
   // no local copy: no resolution, the lookups keep the decoded name
   const off = nhtsaSourceNames(hybrid, { recalls: { file: join(dir, 'absent.db') }, complaints: { file: join(dir, 'absent.db') }, ratings: { file: join(dir, 'absent.db') }, now: NOW });
   assert.deepEqual([off.recalls, off.complaints, off.ratings], [null, null, null]);

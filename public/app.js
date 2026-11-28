@@ -535,7 +535,7 @@ function nameNoteHTML(block) {
 
 // Campaigns NHTSA files under other model names (CR-V HYBRID for a CR-V, F150 for F-150).
 // Shown apart from the exact list and never added to its count.
-const RELATED_MATCH_TEXT = { longer_name: 'longer model name', spelling: 'different spelling', parenthetical: 'name without the bracketed part', family_name: 'model within the family', make_name: 'name with or without the make', shorter_name: 'shorter model name', trailing_name: 'last part of the model name' };
+const RELATED_MATCH_TEXT = { plain_name: 'plain model name, shared with other versions', longer_name: 'longer model name', spelling: 'different spelling', parenthetical: 'name without the bracketed part', family_name: 'model within the family', make_name: 'name with or without the make', shorter_name: 'shorter model name', trailing_name: 'last part of the model name' };
 function relatedCampaignsHTML(rec) {
   const rel = rec?.related_models;
   if (rec?.related_campaigns_found === null) return '<p class="empty-state">Related NHTSA model names could not be checked, so campaigns filed under another model name may be missing.</p>';
@@ -587,7 +587,10 @@ function renderComplaints(r) {
       : '<div class="empty-state">Complaint lookup is temporarily unavailable. Please try again.</div>';
     return;
   }
-  const nameNote = splitNoteHTML(c) + nameNoteHTML(c);
+  // Complaints under the plain name of an electric version's nameplate (EQUINOX for an EQUINOX EV): not counted.
+  const plain = c?.related_models?.available && c.related_models.count > 0
+    ? `<p class="empty-state name-note">Not counted: ${c.related_models.models.map(m => `${esc(m.count)} under ${esc(m.nhtsa_model)}`).join(', ')} (other versions; may or may not apply)</p>` : '';
+  const nameNote = splitNoteHTML(c) + nameNoteHTML(c) + plain;
   if (c?.count === null && c?.candidates) {
     // The VIN does not say which version it is: each name's count, never zero.
     badge.textContent = '?';

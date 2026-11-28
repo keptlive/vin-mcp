@@ -123,7 +123,7 @@ Returns NHTSA consumer complaints for the decoded vehicle: every complaint for t
 Parameters:
 - `vin` (path, required): 17-character VIN
 
-Response: Count, complaints array, summary object with crash/fire/injury/death totals. Optional `name_resolution` and `candidates` (count null) as for recalls. `count`, the complaints list and the summary include the complaints under the vehicle's general name (such as WRANGLER for a Wrangler 4xe), one per complaint number, with `count_by_name`, `name_class` per complaint and `count_note` as for recalls
+Response: Count, complaints array, summary object with crash/fire/injury/death totals. Optional `name_resolution` and `candidates` (count null) as for recalls. `count`, the complaints list and the summary include the complaints under the vehicle's general name (such as WRANGLER for a Wrangler 4xe), one per complaint number, with `count_by_name`, `name_class` per complaint and `count_note` as for recalls. For a battery-electric vehicle filed under its own name (EQUINOX EV), the plain nameplate (EQUINOX) is not counted: `related_models` {available, count, models: [{nhtsa_model, match: "plain_name", count}]} gives its complaints, and recalls list its campaigns in `related_models` with match `plain_name`
 
 Rate limit: 30 requests/minute per IP
 

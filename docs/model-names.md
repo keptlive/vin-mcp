@@ -53,6 +53,10 @@ Per source (NHTSA recalls, complaints, 5-Star ratings; EPA for renamed models; t
   the family. When nothing else matches, such a name is the general name alone (`general_only`); a shorter name that
   leaves out a word the vocabulary does not know (NAVIGATOR for a Navigator L, IMPALA for an Impala Limited) counts only
   when the source has never filed anything under the decoded name for the make.
+- **battery-electric**: when the decode's fuel type or electrification says battery-electric and the source has the
+  vehicle's own name that year (EQUINOX EV, F-150 LIGHTNING BEV), the plain name (EQUINOX, F-150) is the combustion
+  model sharing the nameplate: related (`match: "plain_name"`), never counted; with only the plain name that year it
+  stays the general name alone. Hybrids and plug-ins keep the plain name as general.
 - **another vehicle**: a source name that starts with a longer vPIC model of the make and model year (vPIC's VIN
   patterns for that year), by a word the vocabulary does not know, is never this vehicle's name: vPIC would have decoded
   the VIN as that model. A 2023 Elantra with trim "N Line" is not NHTSA's ELANTRA N; a 2027 Bolt still matches BOLT EV

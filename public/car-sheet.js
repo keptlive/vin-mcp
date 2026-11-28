@@ -481,7 +481,7 @@ const CarSheet = (() => {
       : esc(c && c.count === null && c.candidates ? `Depends on the version, which the VIN does not give (${oneOf(c)})`
         : !c || c.available === false || typeof c.count !== 'number'
         ? (c && c.reason === 'lookup_not_loaded' ? 'Unknown (could not be loaded here; reload the report)' : 'Unknown (lookup unavailable)')
-        : `${fmt(c.count)} for this model year${split(c)}`);
+        : `${fmt(c.count)} for this model year${split(c)}${c.related_models && c.related_models.available && c.related_models.count > 0 ? ` (plus ${fmt(c.related_models.count)} filed under ${c.related_models.models.map(m => m.nhtsa_model).join(', ')}; they may not apply)` : ''}`);
     const stars = rat.rated && num(rat.overall) ? `${rat.overall} of 5 stars overall` : rat.rated ? 'Rated, but no overall score published'
       : rat.candidates && rat.candidates.length ? `Depends on the version, which the VIN does not give (${rat.candidates.map(k => `${k.nhtsa_model}: ${k.overall ? k.overall + ' of 5' : 'no overall score'}`).join('; ')})`
       : 'No NHTSA rating found';
