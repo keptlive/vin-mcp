@@ -47,6 +47,8 @@ with zipfile.ZipFile(d / 'post.zip', 'w') as z:
         rcl('19', '23V500000', 'FORD', 'F-150 LIGHTNING BEV', '2023', 'ELECTRICAL SYSTEM'),
         rcl('20', '23V501000', 'FORD', 'F-150', '2023', 'ENGINE'),
         rcl('21', '24V600000', 'NISSAN', 'ARIYA', '2024', 'STEERING'),
+        rcl('22', '23V700000', 'MERCEDES-BENZ', 'EQS 580 4MATIC', '2023', 'ELECTRICAL SYSTEM'),
+        rcl('23', '23V701000', 'MERCEDES-BENZ', 'EQS 580', '2023', 'STEERING'),
     ]) + '\r\n')
 cc = load('cc', 'harvest-nhtsa-recall-campaigns.py')
 cs = cc.open_state(d / 'campaigns.db')
@@ -253,6 +255,10 @@ test('the names each local copy lists for a make and year, and a VIN resolved am
   assert.deepEqual([eqx.complaints.names, eqx.complaints.general, eqx.complaints.siblings], [['EQUINOX EV'], [], ['EQUINOX']]);
   const lightning = nhtsaSourceNames(bev('FORD', 'F-150', 2023, 'Pickup', 'TRUCK'), opts);
   assert.deepEqual([lightning.recalls.names, lightning.recalls.general, lightning.recalls.siblings], [['F-150 LIGHTNING BEV'], [], ['F-150']]);
+  // an electric-only line named apart by drive, not by powertrain, keeps its plain name as general (EQS 580 is an EV too)
+  const eqs = nhtsaSourceNames({ ...bev('MERCEDES-BENZ', 'EQS-Class Sedan', 2023, 'Sedan/Saloon', 'PASSENGER CAR'),
+    transmission: { drive_type: 'AWD/All-Wheel Drive' }, vehicle: { year: 2023, make: 'MERCEDES-BENZ', model: 'EQS-Class Sedan', trim: 'EQS 580 4MATIC', body_class: 'Sedan/Saloon', vehicle_type: 'PASSENGER CAR' } }, opts);
+  assert.deepEqual([eqs.recalls.names, eqs.recalls.general, eqs.recalls.siblings], [['EQS 580 4MATIC'], ['EQS 580'], undefined]);
   // a hybrid keeps the plain name as its general name (above: CR-V HYBRID + CR-V); an electric vehicle whose source has
   // only the plain name keeps it as the general name alone
   const ariya = nhtsaSourceNames(bev('NISSAN', 'Ariya Hatchback', 2024, 'Hatchback/Liftback/Notchback', 'MULTIPURPOSE PASSENGER VEHICLE (MPV)'), opts);
