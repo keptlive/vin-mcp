@@ -84,7 +84,7 @@ The measures use different methods and samples. Counts reflect the dated verific
 
 Full auto.dev parity is incomplete. There is no verified nationwide plate-to-VIN API,
 inventory feed, universal factory build-sheet source or VIN repair-status check in this release:
-since 18 November 2026 mcp.vin links to the manufacturer's and NHTSA's VIN recall pages instead (below). Cost results use explicit assumptions;
+since 27 November 2026 (decided 18 November, live on the 27th) mcp.vin links to the manufacturer's and NHTSA's VIN recall pages instead (below). Cost results use explicit assumptions;
 resale, maintenance and insurance values are not predictions.
 
 Source availability, timestamps, limits and exports accompany research results. The capability
@@ -240,7 +240,7 @@ NHTSA publishes final theft rates for each passenger-vehicle line under the thef
 
 Reports carry `production_theft` for those model years: the matched line(s) with production, thefts, rate, rank (1 = highest rate) and the Federal Register document. The line must carry the vehicle's make (as a prefix such as `LEXUS ES` or `ACURA 3.2 TL`, or through the reporting manufacturer, such as HONDA for `ACCORD`). An exact name gives `match: line_name`; anything else is `closest_line_name` with every step in `match_basis`: a body or drive word dropped (`OUTBACK WAGON`, `RANGER PICKUP`), one name of a slash pair (`LEGACY/OUTBACK`, `CAMRY/SOLARA`), an engine size inside the name, a BMW series (`325i` in line `3`) or a Mercedes class (`C 230` in `203 (C-CLASS)`). A different line that only contains the name (Cherokee vs Grand Cherokee) is never used. The full report shows the figures in a "Production and theft (historical)" card after Manufacturing, labelled as figures for the whole line. Of the seven example VINs, two are in covered model years and both match exactly: 2003 Honda Accord (427,660 produced, 499 thefts, 1.1668 per 1,000, rank 115 of 217) and 2012 Volkswagen Passat (95,583, 107, 1.1194, rank 57 of 211). Full-size pickups such as the F-150 were not subject to the standard in these years and have no line.
 
-## VIN recall repairs: links only (since 18 November 2026)
+## VIN recall repairs: links only (decided 18 November 2026, live since 27 November 2026)
 
 mcp.vin does not check whether one vehicle's recall repairs are done, and it does not ask any manufacturer about a
 VIN. Owner decision after the terms review of 18 November 2026: the makers' VIN lookups are offered to owners on
