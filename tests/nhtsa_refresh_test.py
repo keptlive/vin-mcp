@@ -1,5 +1,5 @@
 """The NHTSA data refresh chain on toy data: gate, publish (build server), pull + swap + rollback (web server), check."""
-import datetime, hashlib, importlib.util, json, os, pathlib, sqlite3, subprocess, sys, tempfile, unittest
+import datetime, email.utils, hashlib, importlib.util, json, os, pathlib, sqlite3, subprocess, sys, tempfile, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -54,8 +54,8 @@ class Base(unittest.TestCase):
             setattr(inst, k, v)
         self.tmp.cleanup()
 
-    def publish(self, n, tag, **kw):
-        f = make_db(self.build / 'toy.db', n, tag)
+    def publish(self, n, tag, lm=None, **kw):
+        f = make_db(self.build / 'toy.db', n, tag, **({'lm': lm} if lm else {}))
         return nd.publish('toy', f, self.pub, dl=self.dl, known=False, **kw)
 
 
@@ -181,7 +181,8 @@ class CheckTest(Base):
 
     def test_problems(self):
         self.assertIn('missing-toy', self.topics(T0))
-        _, m1 = self.publish(20, 'a')
+        # the source file dated now: the checks below look up to 49 h ahead (a fixed date made this fail from 28 Nov 2026)
+        _, m1 = self.publish(20, 'a', lm=email.utils.format_datetime(nd.utcnow(), usegmt=True))
         inst.main(['pull'])
         now = nd.utcnow()
         self.assertEqual(self.topics(now), [])
@@ -225,7 +226,7 @@ class CheckTest(Base):
         mails = [json.loads(l) for l in out.read_text().splitlines()]
         self.assertEqual(len(mails), len(found))
         self.assertTrue(all(m[0:4] == ['--topic', 'nhtsa-' + t, '--cooldown', '72000'] for m, (t, _, _) in zip(mails, found)))
-        self.assertTrue(any(m[4].startswith('mcp.vin NHTSA data: toy not refreshed') for m in mails))
+        self.assertTrue(any(m[4].startswith('mcp.vin data: toy not refreshed') for m in mails))
 
 
 class RegistryTest(unittest.TestCase):

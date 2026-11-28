@@ -1,11 +1,12 @@
-# Local NHTSA recalls, complaints and safety ratings
+# Local NHTSA and EPA data: recalls, complaints, safety ratings, fuel economy
 
 Reports answer recall, complaint and 5-Star Safety Rating questions from mcp.vin's own copies of NHTSA's public data,
 the same way VINs are decoded from a local vPIC database. NHTSA's live API (api.nhtsa.gov) is only the fallback.
 Why: api.nhtsa.gov timed out about 60 times a day on 24-26 November 2026, and every timeout dropped a section from a
 report. Code: `lib/nhtsa-local.mjs` (lookups), `lib/nhtsa.mjs` (local first, live fallback), `scripts/import-nhtsa-*.py`
 and `scripts/harvest-nhtsa-*.py` (the data), `scripts/nhtsa-build.sh`, `scripts/nhtsa-install.py`, `scripts/nhtsa_datasets.py`
-and `deploy/systemd/` (refresh of every NHTSA-derived file, not installed).
+and `deploy/systemd/` (refresh of every NHTSA-derived file and, since 28 November 2026, EPA's fuel economy file;
+installed on both servers on 27 November 2026, the EPA part not yet). EPA: [below](#epa-fuel-economy-fueleconomydb).
 
 ## What is kept
 
@@ -163,7 +164,8 @@ HTTP 400 too. Many vehicles show no rating on both sides because NCAP names mode
 ## Refresh
 
 The refresh covers every NHTSA-derived file the site serves, not only the three above: `nhtsa-recalls.db`,
-`recall-labels.db`, `nhtsa-complaints.db`, `investigations.db`, `communications.db`, `nhtsa-ratings.db` and `vpic.db`.
+`recall-labels.db`, `nhtsa-complaints.db`, `investigations.db`, `communications.db`, `nhtsa-ratings.db` and `vpic.db`;
+and since 28 November 2026 EPA's `fueleconomy.db` (below). The files built by hand are listed at the end of this section.
 Until this branch none of them refreshed (on 27 Nov 2026 the web server's `investigations.db` and `communications.db`
 dated from 24 Oct, `recall-labels.db` from 17 Nov, `vpic.db` from 18 Nov). The registry of all seven, with each one's
 tables, row floors, cadence and alert limits, is `scripts/nhtsa_datasets.py`.
@@ -187,6 +189,11 @@ tables, row floors, cadence and alert limits, is `scripts/nhtsa_datasets.py`.
 - `vpic`, daily 06:10 UTC: two HEAD requests for this and last month's `vPICList_lite_YYYY_MM.plain.zip`. On a new
   release, `scripts/vpic-refresh.sh` builds it and compares 20,000 decodes with NHTSA's own `spvindecode`; a release
   whose parity is not exact or whose rule fixes need review is not published and mails instead.
+- `epa`, Saturdays 08:20 UTC: EPA's `vehicles.csv.zip` (2 MB) and `emissions.csv.zip` from
+  fueleconomy.gov/feg/epadata, each fetched only when it changed (HEAD, then a GET with If-Modified-Since;
+  fueleconomy.gov's ETag is not an MD5, so a download is checked by testing the zip), then
+  `scripts/import-fueleconomy.py --vehicles --emissions --out` (4 s, 175 MB of memory). EPA changed `vehicles.csv` on 4
+  and 20 November 2026; weekly keeps the copy at most a week behind.
 - One build at a time on that box (1 CPU, 3 GB): a mode waits up to 6 h for another.
 
 **Gate before anything is published, and again before anything is installed** (`nhtsa_datasets.py gate`): the file
@@ -194,7 +201,9 @@ opens and passes `PRAGMA quick_check`; every table and column the site reads exi
 not down more than 3% from the copy it would replace (the importers' own guard is 1%); and the site's own lookup code
 gives known answers from it (`scripts/nhtsa-known-answers.mjs`: the 2003 Honda Accord's Takata recall 15V320000 and
 1,800+ complaints, the 2005 Cobalt's 14V047000, a 5-star 2020 Camry, EA14001 on the 2011 Durango, 200+ bulletins for
-the 2015 F-150, 1HGCM82633A004352 decoding to a 2003 Accord). The web server runs the gate with its own deployed code,
+the 2015 F-150, 1HGCM82633A004352 decoding to a 2003 Accord; for EPA, id 39691, the 2018 Nissan Rogue AWD, at 25 city
+/ 32 highway / 27 combined MPG in both the report's fuel matcher and the research record, its option text and two
+emission rows, and 40+ configurations for 2003 Toyota). The web server runs the gate with its own deployed code,
 so a file built by newer or older code than the site runs is refused instead of breaking the site. A failed gate
 keeps the live copy.
 
@@ -210,9 +219,24 @@ blocks travel, then checked against the manifest's sha256 and gated.
 **Atomic swap, one-step rollback.** The live file is hard-linked to `data/<file>.prev`, then the new file is renamed
 over `data/<file>` (one `rename`, so a reader sees the old or the new file, never half of one). The site needs no
 restart: the research lookups open the file per request; recalls, complaints, ratings and vPIC notice a replaced file
-within a minute. Answers the server already cached stay until they expire (whole reports 1 hour; recall and complaint
-lists 6 hours, lib/cache.mjs); restart the service to drop them at once, e.g. after a rollback. `nhtsa-install.py rollback <dataset>` renames `.prev` back and marks the rolled-back build so it is
+within a minute. `nhtsa-install.py rollback <dataset>` renames `.prev` back and marks the rolled-back build so it is
 never pulled again; the next build is.
+
+**Cached answers** (`lib/cache.mjs`). Whole reports are cached 1 hour, recall and complaint lists 6 hours, ratings and
+fuel economy 24 hours, but two rules keep an answer from outliving what it says:
+
+- an answer NHTSA's live API gave because the local copy could not (`data_source.fallback_reason`), a local answer
+  given after the live API failed (`live_api: "failed"`), an answer from the FuelEconomy.gov web service, related
+  recall names from NHTSA's products API, or a report decoded by the live vPIC API is kept **5 minutes**
+  (`FALLBACK_TTL_MS`); a report holding any such part is kept 5 minutes as a whole;
+- every cached answer remembers the identity (inode, size, modification time) of the data files it was built from,
+  and is dropped once one of them has been replaced, by an install, a rollback or a hand copy (a rename gives a new
+  inode). Identities are re-read at most every 30 s, so a replaced file is used for new answers within a minute
+  (the readers reopen within 60 s).
+
+Found on 28 November 2026: reports kept showing `safety_ratings` from the live API with `fallback_reason:
+dataset_not_installed` a day after the ratings file was installed. `tests/cache.test.mjs` replays that case. No
+restart is needed after an install or a rollback.
 
 **Status lines.** `/var/lib/vin-mcp-nhtsa/status.jsonl` on the web server: one line per dataset with its state
 (installed, manual = put there by hand, missing), source date, built date, installed date, rows, sha256 and
@@ -230,17 +254,74 @@ last outcome. Files installed by hand before this refresh are read from their ow
 | communications | daily (all 7 zips regenerated; the newest gains rows) | daily build | 48 h | 3 days |
 | nhtsa-ratings | a few ratings a month | weekly crawl (current + next model year) | 15 days | 15 days since the last complete crawl (live first at 45) |
 | vpic | monthly | daily release check; build + parity on a new release | 48 h (the daily check) | 63 days since NHTSA's release |
+| fueleconomy (EPA) | every week or two (4 and 20 Nov 2026) | weekly build | 15 days | 61 days (the research lookups ask fueleconomy.gov first at 90) |
 
 and also at once when a download, build or gate failed or a vPIC release needs review (build server report), when the
 web server refused or could not install a published build for 6 h, when pulls from the build server failed for 6 h,
 or when the build server has not reported for 36 h. `check --dry-run` prints what it would mail.
 
-Install steps, schedules and rollback: `deploy/systemd/README.md` (not installed). The first install brings the
-three new files to the web server (about 1.8 GB) and replaces the four existing ones with fresh builds.
+Install steps, schedules and rollback: `deploy/systemd/README.md`. The NHTSA part has run since 27 November 2026; the
+EPA part needs the code of this release on both servers and one new timer on the build server.
+
+**Files built by hand, and why.** Five files have no schedule: their sources change rarely, come as PDFs or
+spreadsheets that need a person to check a new layout, or come from offline research. Each is rebuilt by its
+importer, which builds a new file and renames it over the old one (cached answers drop it, above), and is
+copied to the web server with the code.
+
+| File | Source | The source changes | Rebuild when |
+| --- | --- | --- | --- |
+| `epa-test-cars.db` | EPA's Test Car List, one file per model year (CSV, XLSX), epa.gov | a new model year's list, a few times a year | EPA posts a new model year or a correction (`import-epa-test-cars.py --refresh`); layouts have changed three times |
+| `aala.db` | NHTSA's Part 583 (AALA) reports, PDF tables, nhtsa.gov | once a model year | NHTSA posts a model year's report (`import-aala.py`); PDF layouts are checked by hand (reject rate in the metadata) |
+| `theft-rates.db` | NHTSA's Final Theft Data notices, Federal Register | rarely: the newest notice with a table is from 2017 | a new notice is published (`import-theft-rates.py --refresh`) |
+| `tire-placards.db` | `data-src/tire-placards.jsonl` and `test-vehicle-specs.jsonl`, read from NHTSA crash-test and compliance reports by the research pipeline | when NHTSA posts new test reports | the research pipeline adds reports; the server never downloads the PDFs |
+| `decode-evidence.db` | `data-src/decode-evidence.jsonl`, the same reports | the same | with the tire placards (`npm run import:decode-evidence`) |
+
+`GET /api/health` shows each file's source date and build date (`refresh: "by hand"` for these five).
+
+## EPA fuel economy (`fueleconomy.db`)
+
+One file, built from fueleconomy.gov's `vehicles.csv.zip` and `emissions.csv.zip` by `scripts/import-fueleconomy.py`,
+answers both the report's fuel economy (the matcher, `lib/fueleconomy-index.mjs`, table `vehicles`) and, since 28
+November 2026, three research lookups (`lib/epa-local.mjs`): the EPA catalog menus (`/api/research/catalog/...`),
+an EPA vehicle record (`/api/research/epa/:id`) and its emissions (`/api/research/epa/:id/emissions`). For those it
+keeps every column of each CSV row (`records`) and every emissions row, one per sales area (`emission_rows`); schema 2,
+55 MB (the matcher-only file was 16 MB). EPA's data is public domain ([data-sources.md](data-sources.md)).
+
+Each research answer has the web service's shape and a `data_source`: `source: "mcp_vin_epa_local"` with EPA's file
+date (`file_date`, the Last-Modified of `vehicles.csv.zip`) and `built_at`, or `source: "fueleconomy_gov_api"` with
+`fallback_reason` and `local_file_date`. The live service is asked only when the copy cannot answer:
+`local_data_off` (`FUELECONOMY_DB=off`, the tests), `dataset_not_installed`, `dataset_unreadable`,
+`dataset_outdated` (a schema 1 file, built before 28 November), `not_in_dataset` (an id or a model year the file
+lacks), `dataset_date_unknown`, or `dataset_stale` (EPA's file date more than 90 days old). If the live service then
+fails and the copy is only stale, the copy answers with `live_api: "failed"`. Live answers are cached 5 minutes.
+
+**Parity** (28 November 2026; 53 saved live answers, 59 requests to fueleconomy.gov in all, against a file built from
+EPA's 20 November zips):
+
+| Lookup | Compared | Same | Differs |
+| --- | --- | --- | --- |
+| menus (year, make, model, options, including an empty one) | 23 | 23 | none |
+| vehicle records: common fields | 14 records, 1,157 values | 1,157 minus the two below | `fuelCost08` 10 of 14, `youSaveSpend` 9 of 14: the service recomputes them with today's fuel prices; the file has EPA's figures at the file's prices |
+| vehicle records: fields only the service sends | 14 | | 19 fields no bulk file has (`battery`, `cylDeact`, `cylDeactYesNo`, `mpgRevised`, the hydrogen `*Mpk`, `*Umpk`, `*_H` figures): absent locally |
+| emissions inside the record | 14 | 14 (same rows) | |
+| emissions endpoint | 14 | 14 same rows; 10 in the same order | the service's order follows no rule visible in the file; file order is kept |
+| unknown id 999999 | 1 | | local `not_in_dataset`, then the live service (404) |
+
+Option text rules found: the transmission with Automatic shortened to Auto and Manual to Man, then `N cyl`, `D.D L`,
+`Diesel`, `Turbo`, `Sup Charg` as the record says; options in transmission-text order, then EPA id; makes and models
+in case-insensitive order; `createdOn` and `modifiedOn` in the service's ISO form ("Fri Nov 03 00:00:00 EDT 2017"
+becomes "2017-11-03T00:00:00-04:00"); one emissions row is an object, several a list, none `null`, as the service
+sends them. Tools: `/root/vin-mcp-research/epa-local-2026-11-28/` (not in git).
 
 ## Still asked live
 
 NHTSA's live API is still asked for: a lookup with a fallback reason above; the 5-Star Safety Ratings of vehicles the
 crawl has as gaps; the products API for related recall names when the recall copy is not in use; VIN decodes the
 local vPIC decoder cannot answer; and Canadian specifications (`GetCanadianVehicleSpecifications`, research
-dimensions), which have no local copy.
+dimensions, the car sheet's size panel), which have no local copy (Transport Canada publishes CSV files for model
+years 2011-2023 on open.canada.ca; a copy is possible but not built).
+
+FuelEconomy.gov is still asked for: fuel-price assumptions (`/api/research/fuel-prices`) and owner-reported MPG
+(`/api/research/epa/:id/owner-mpg`), which no EPA bulk file has (the download page, read 28 November 2026); the
+research lookups with a fallback reason above; and the report's fuel matcher when the copy is missing or has no row
+for that year and make. Every outside request, with the terms that allow it: [data-sources.md](data-sources.md).

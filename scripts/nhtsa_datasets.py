@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Every NHTSA-derived data file mcp.vin serves locally: what it is, how often NHTSA changes it, how a new copy is
-checked before it replaces the live one, and how stale is too stale. Shared by the build server (scripts/nhtsa-build.sh),
+"""Every NHTSA- and EPA-derived data file mcp.vin refreshes automatically: what it is, how often NHTSA or EPA changes
+it, how a new copy is checked before it replaces the live one, and how stale is too stale. Shared by the build server (scripts/nhtsa-build.sh),
 the web server (scripts/nhtsa-install.py) and the freshness check. docs/nhtsa-local-data.md, "Refresh", explains the
 whole chain.
 
@@ -26,12 +26,14 @@ ROOT = Path(__file__).resolve().parent.parent
 HOUR = 3600
 DAY = 86400
 ODI = 'https://static.nhtsa.gov/odi/ffdd/'
+EPA = 'https://www.fueleconomy.gov/feg/epadata/'
 
 # tables: every table (or view) and column the site's lookup code reads. counts: name -> SQL; floor: minimum rows
 # (well under the 2026-11-27 values, for a first install with no live copy to compare with). confirm_hours: the build
 # server re-checks NHTSA's source this often; an installed copy not confirmed against NHTSA for 2x this long is
 # stale. source_days: NHTSA itself normally changes the source at least this often; a source unchanged for over
 # 2x this (plus a day for timing) is reported too. Daily sources get 3 days, so one skipped NHTSA day does not mail.
+# publisher: who publishes the source (NHTSA unless given), named in the mails.
 DATASETS = {
     'nhtsa-recalls': {
         'file': 'nhtsa-recalls.db', 'mode': 'odi', 'confirm_hours': 24, 'source_days': 1,
@@ -101,6 +103,23 @@ DATASETS = {
                    'lookup': ['tbl', 'id', 'name'], 'rule_fix': None},
         'counts': {'patterns': 'SELECT count(*) FROM pattern', 'wmis': 'SELECT count(*) FROM wmi'},
         'floor': {'patterns': 1200000, 'wmis': 12000}},
+    # EPA's fuel economy data (fueleconomy.gov): EPA changed vehicles.csv on 4 and 20 November 2026; built weekly. The
+    # fuel matcher (lib/fueleconomy-index.mjs) reads vehicles + emissions, the research lookups (lib/epa-local.mjs)
+    # records + emission_rows. 2026-11-28: 50,744 configurations, 56,558 emission rows.
+    'fueleconomy': {
+        'file': 'fueleconomy.db', 'mode': 'epa', 'publisher': 'EPA', 'confirm_hours': 7 * 24 + 12, 'source_days': 30,
+        'source': 'vehicles.csv.zip + emissions.csv.zip (' + EPA + ', fueleconomy.gov)',
+        'sources': ['vehicles.csv.zip', 'emissions.csv.zip'],
+        'tables': {'vehicles': ['id', 'year', 'make_key', 'make', 'model', 'baseModel', 'drive', 'trany', 'atvType', 'fuelType', 'fuelType1',
+                                'fuelType2', 'eng_dscr', 'tCharger', 'sCharger', 'VClass', 'evMotor', 'startStop', 'displ', 'cylinders',
+                                'city08', 'highway08', 'comb08', 'cityA08', 'highwayA08', 'combA08', 'fuelCost08', 'co2TailpipeGpm',
+                                'range', 'rangeA', 'charge240', 'combE'],
+                   'emissions': ['id', 'efid'], 'records': ['id', 'row'],
+                   'emission_rows': ['seq', 'id', 'efid', 'salesArea', 'score', 'scoreAlt', 'smartwayScore', 'standard', 'stdText'],
+                   'metadata': ['key', 'value']},
+        'counts': {'configurations': 'SELECT count(*) FROM vehicles', 'emission_rows': 'SELECT count(*) FROM emission_rows'},
+        'floor': {'configurations': 48000, 'emission_rows': 50000},
+        'meta': {'dataset': 'fueleconomy', 'schema': 2}},
 }
 ORDER = list(DATASETS)
 
@@ -165,11 +184,19 @@ def connect_ro(path):
     return sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)
 
 
-def counts_of(name, path):
+def counts_of(name, path, skip_missing=False):
+    """Row counts of a data file. skip_missing (the live copy): a count whose table an older format lacks is left out."""
     spec = DATASETS[name]
     db = connect_ro(path)
     try:
-        return {k: db.execute(sql).fetchone()[0] for k, sql in spec['counts'].items()}
+        out = {}
+        for k, sql in spec['counts'].items():
+            try:
+                out[k] = db.execute(sql).fetchone()[0]
+            except sqlite3.OperationalError:
+                if not skip_missing:
+                    raise
+        return out
     finally:
         db.close()
 
@@ -185,6 +212,11 @@ def file_meta(name, path):
                     'built_at': m.get('built_at'), 'schema_version': m.get('schema_version'),
                     'rule_fixes_needing_review': fixes.get('needs_review'), 'algorithm_changed': json.loads(m.get('algorithm_changed') or '[]')}
         m = dict(db.execute('SELECT key, value FROM metadata'))
+        if name == 'fueleconomy':  # a hand-built file (before 2026-11-28) dates itself by its sources' Last-Modified
+            src = json.loads(m.get('source') or '{}')
+            lm = src.get('source_last_modified') or next((s.get('last_modified') for s in src.get('sources', []) if s.get('file') == 'vehicles.csv.zip'), None)
+            return {'source_date': iso(parse_date(lm)), 'built_at': src.get('built_at') or src.get('indexed_at'), 'dataset': src.get('dataset'),
+                    'schema': src.get('schema'), 'model_years': src.get('model_years')}
         if name == 'communications':
             srcs = json.loads(m.get('sources') or '[]')
             return {'source_date': m.get('source_last_modified') and iso(parse_date(m['source_last_modified'])) or
@@ -266,7 +298,7 @@ def gate(name, new, live=None, max_drop=0.03, known=True, repo=ROOT):
                 fails.append(f"NHTSA changed decode functions {meta['algorithm_changed']}")
         if live and Path(live).exists():
             try:
-                lc = result['live_counts'] = counts_of(name, live)
+                lc = result['live_counts'] = counts_of(name, live, skip_missing=True)
                 for k, old in lc.items():
                     if old and counts.get(k, 0) < old * (1 - max_drop):
                         fails.append(f'{k} fell from {old} to {counts.get(k)} (more than {max_drop:.0%})')
@@ -475,7 +507,7 @@ def problems(data, state, now=None):
         limit = 2 * spec['confirm_hours']
         if not conf or hours(now, conf) > limit:
             out.append((f'stale-{name}', f'{name} not refreshed for {hours(now, conf) / 24:.1f} days' if conf else f'{name} never refreshed',
-                        f"The installed copy of {name} was last confirmed against NHTSA's source at {iso(conf) or 'never'} "
+                        f"The installed copy of {name} was last confirmed against {spec.get('publisher', 'NHTSA')}'s source at {iso(conf) or 'never'} "
                         f"(limit {limit} h = twice the {spec['confirm_hours']} h refresh cycle). Source: {spec['source']}.\n"
                         f"Installed: source date {line.get('source_date')}, built {line.get('built_at')}, rows {json.dumps(line.get('rows'))}.\n"
                         f"Build server says: {json.dumps(line.get('builder', {}))}"))
@@ -483,9 +515,10 @@ def problems(data, state, now=None):
         src = parse_date(b.get('source_modified') or line.get('source_date'))
         src_limit = 2 * spec['source_days'] + 1
         if src and hours(now, src) / 24 > src_limit:
-            out.append((f'source-{name}', f"NHTSA's {name} source unchanged for {hours(now, src) / 24:.0f} days",
-                        f"{spec['source']}: newest NHTSA change seen {iso(src)} (normally at least every {spec['source_days']} day(s); "
-                        f"limit {src_limit} days). Our copy is as current as NHTSA's file; check that NHTSA still publishes it there."
+            pub_name = spec.get('publisher', 'NHTSA')
+            out.append((f'source-{name}', f"{pub_name}'s {name} source unchanged for {hours(now, src) / 24:.0f} days",
+                        f"{spec['source']}: newest {pub_name} change seen {iso(src)} (normally at least every {spec['source_days']} day(s); "
+                        f"limit {src_limit} days). Our copy is as current as {pub_name}'s file; check that {pub_name} still publishes it there."
                         + (" The site asks NHTSA's live API first once recalls or complaints are 7 days old." if name in ('nhtsa-recalls', 'nhtsa-complaints') else '')))
         if b.get('result') in ('failed', 'gate_failed', 'needs_review'):
             out.append((f'build-{name}', f'{name} refresh {b["result"].replace("_", " ")}',
@@ -508,12 +541,12 @@ def check(data, state, dry=False, now=None, notify=None):
         print('ALERT', subject, '|', body.replace('\n', ' / '), flush=True)
         if not dry:
             subprocess.run([sys.executable, notify, '--topic', 'nhtsa-' + topic, '--cooldown', '72000',
-                            'mcp.vin NHTSA data: ' + subject,
+                            'mcp.vin data: ' + subject,
                             body + f'\n\nChecked on {socket.gethostname()} by scripts/nhtsa_datasets.py check. '
                             'Status lines: /var/lib/vin-mcp-nhtsa/status.jsonl; rollback: scripts/nhtsa-install.py rollback DATASET.'],
                            check=False, timeout=90)
     if not found:
-        print('ok: every NHTSA dataset is fresh')
+        print('ok: every NHTSA and EPA dataset is fresh')
     return found
 
 

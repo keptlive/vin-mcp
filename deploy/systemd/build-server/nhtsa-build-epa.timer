@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly EPA fuel economy build (a HEAD request per file; downloads only when EPA changed it)
+
+[Timer]
+OnCalendar=Sat *-*-* 08:20:00 UTC
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
