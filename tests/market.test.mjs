@@ -147,12 +147,12 @@ test('Tires tab: figures come from the closest NHTSA test vehicle, with the matc
 test('marketForVehicle: one entry for a decoded vehicle; sends vPIC\'s Series so the service can match the same series', async () => {
   let asked;
   const fetchImpl = async url => { asked = url; return {ok: true, json: async () => ({...answer, match: 'vin_decoded', series: '1500'})}; };
-  // 1GCUYHEL5LZ149340 as decoded: vPIC model "Silverado", Series "1500" (dealers list it as "Silverado 1500")
-  const decoded = {vin: '1GCUYHEL5LZ149340', vehicle: {year: 2020, make: 'CHEVROLET', model: 'Silverado', trim: 'High Country'},
-    raw: {Series: '1500', Series2: '', Trim: 'High Country', BodyCabType: 'Crew/Super Crew/Crew Max'}};
+  // 1GCUYAEF2LZ114448 (a dealer listing) as decoded: vPIC model "Silverado", Series "1500" (dealers list it as "Silverado 1500")
+  const decoded = {vin: '1GCUYAEF2LZ114448', vehicle: {year: 2020, make: 'CHEVROLET', model: 'Silverado', trim: 'Work Truck'},
+    raw: {Series: '1500', Series2: '', Trim: 'Work Truck', BodyCabType: 'Crew/Super Crew/Crew Max'}};
   const r = await marketForVehicle(decoded, {zip: '10520', miles: 41000}, {base: 'http://price.test', fetchImpl});
   assert.equal(r.match, 'vin_decoded');
-  assert.equal(asked, 'http://price.test/market?year=2020&make=CHEVROLET&model=Silverado&trim=High+Country&vin=1GCUYHEL5LZ149340&zip=10520&miles=41000&series=1500');
+  assert.equal(asked, 'http://price.test/market?year=2020&make=CHEVROLET&model=Silverado&trim=Work+Truck&vin=1GCUYAEF2LZ114448&zip=10520&miles=41000&series=1500');
   await marketForVehicle({vehicle: {year: 2026, make: 'TOYOTA', model: 'Supra'}}, {}, {base: 'http://price.test', fetchImpl});
   assert.equal(asked, 'http://price.test/market?year=2026&make=TOYOTA&model=Supra');
   await assert.rejects(marketForVehicle(decoded, {zip: '1052'}, {base: 'http://price.test', fetchImpl}), InputError);

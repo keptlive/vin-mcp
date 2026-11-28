@@ -1,6 +1,7 @@
-// lib/reports.mjs with resolved NHTSA names (lib/model-names.mjs): exact names merged and disclosed, "one of these"
-// answers with an unknown (null) count, general names kept apart, the rated version that fits the VIN. Live answers
-// are stubbed; no network.
+// lib/reports.mjs with resolved NHTSA names (lib/model-names.mjs): exact names merged and disclosed, the general name
+// counted with them (one per campaign or complaint, split in count_by_name), "one of these" answers with an unknown
+// (null) count, sibling versions kept apart as related, the rated version that fits the VIN. Live answers are stubbed;
+// no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { modelYearRecalls, modelYearComplaints, chooseRatingVariant } from '../lib/reports.mjs';
@@ -9,10 +10,11 @@ import { vinNameFacts } from '../lib/model-names.mjs';
 
 const CAMPAIGNS = {
   'SILVERADO 1500': [['20V001000', '01/02/2020'], ['20V002000', '03/04/2020']],
-  SILVERADO: [['20V003000', '05/06/2020']],
+  SILVERADO: [['20V003000', '05/06/2020'], ['20V001000', '01/02/2020']],   // 20V001000 is filed under both names
   'SILVERADO 2500': [['20V004000', '07/08/2020']],
   'F-150 REGULAR CAB': [['15V100000', '01/02/2015']],
   'F-150 SUPERCAB': [['15V100000', '01/02/2015'], ['15V200000', '02/02/2015']],
+  PROMASTER: [['25V500000', '01/02/2025']],
 };
 const COMPLAINTS = { 'WRANGLER 4XE': 2, WRANGLER: 40, 'SUBURBAN 1500': 3, SUBURBAN: 5 };
 
@@ -24,8 +26,9 @@ function stub() {
     asked.push(u.pathname + ' ' + (u.searchParams.get('model') || ''));
     const model = (u.searchParams.get('model') || '').toUpperCase();
     if (u.pathname.endsWith('/products/vehicle/models')) {
-      return Response.json({ results: ['SILVERADO', 'SILVERADO 1500', 'SILVERADO 2500', 'F-150 REGULAR CAB', 'F-150 SUPERCAB'].map(model => ({ model })) });
+      return Response.json({ results: ['SILVERADO', 'SILVERADO 1500', 'SILVERADO 2500', 'F-150 REGULAR CAB', 'F-150 SUPERCAB', 'PROMASTER'].map(model => ({ model })) });
     }
+    if (u.pathname.endsWith('/recallsByVehicle') && model === 'BROKEN') return new Response('down', { status: 503 });
     if (u.pathname.endsWith('/recallsByVehicle')) {
       const rows = (CAMPAIGNS[model] || []).map(([n, d]) => ({ NHTSACampaignNumber: n, Component: 'X', ReportReceivedDate: d, Summary: 's', Make: 'M', Model: model }));
       return Response.json({ Count: rows.length, results: rows });
@@ -42,18 +45,37 @@ function stub() {
 const exact = (names, extra = {}) => ({ match: 'exact', names, general: [], rule: 'model_series', rules: ['model_series'], basis: ['1500 (the VIN\'s series)'], unknown: [],
   note: `Filed as ${names.join(' and ')} by NHTSA's recall data: 1500 (the VIN's series).`, decoded_model: 'Silverado', ...extra });
 
-test('recalls under the resolved name: counted, disclosed in one line, and never also listed as related', async () => {
+test('recalls under the resolved name and its general name: one count, split in one line; siblings stay related', async () => {
   const s = stub();
   try {
     const r = await modelYearRecalls('CHEVROLET', 'Silverado', 2020, exact(['SILVERADO 1500'], { general: ['SILVERADO'] }));
-    assert.equal(r.count, 2);
-    assert.deepEqual(r.recalls.map(c => c.campaign_number), ['20V002000', '20V001000']);
+    assert.equal(r.count, 3);                                        // 2 under SILVERADO 1500 + 1 more under SILVERADO (20V001000 once)
+    assert.deepEqual(r.recalls.map(c => [c.campaign_number, c.nhtsa_model, c.name_class]),
+      [['20V003000', 'SILVERADO', 'general'], ['20V002000', 'SILVERADO 1500', 'specific'], ['20V001000', 'SILVERADO 1500', 'specific']]);
+    assert.deepEqual(r.count_by_name, { specific: { names: ['SILVERADO 1500'], count: 2 }, general: { names: ['SILVERADO'], count: 1 } });
     assert.deepEqual([r.name_resolution.match, r.name_resolution.source_names, r.name_resolution.decoded_model], ['exact', ['SILVERADO 1500'], 'Silverado']);
     assert.match(r.count_note, /^Filed as SILVERADO 1500 by NHTSA's recall data/);
-    assert.match(r.count_note, /under SILVERADO 1500, NHTSA's name for this vehicle/);
+    assert.match(r.count_note, /3 campaigns: 2 filed under SILVERADO 1500, 1 under SILVERADO \(all versions\)\./);
     const related = r.related_models.models.map(m => [m.nhtsa_model, m.match]);
-    assert.deepEqual(related, [['SILVERADO', 'general_name'], ['SILVERADO 2500', 'longer_name']]);   // 2500: may or may not apply
+    assert.deepEqual(related, [['SILVERADO 2500', 'longer_name']]);   // a sibling version: may or may not apply, not counted
     assert.ok(!s.asked.includes('/recalls/recallsByVehicle Silverado'), 'the decoded name is not looked up when a resolved name stands for it');
+  } finally { s.restore(); }
+});
+
+test('the only name NHTSA uses (PROMASTER for a Promaster 2500) is counted as the general name; a failed general lookup is not zero', async () => {
+  const s = stub();
+  try {
+    const names = { match: 'none', names: [], general: ['PROMASTER'], general_only: true, rule: 'shorter_name', rules: [], basis: [], unknown: [],
+      note: 'NHTSA\'s recall data has never used the name Promaster 2500 for this make: it files the model under PROMASTER, with its other versions.', decoded_model: 'Promaster 2500' };
+    const r = await modelYearRecalls('RAM', 'Promaster 2500', 2025, names);
+    assert.equal(r.count, 1);
+    assert.deepEqual(r.count_by_name, { specific: { names: ['Promaster 2500'], count: 0 }, general: { names: ['PROMASTER'], count: 1 } });
+    assert.deepEqual([r.name_resolution.match, r.name_resolution.general_names], ['general_only', ['PROMASTER']]);
+    assert.match(r.count_note, /1 campaign, all filed under PROMASTER \(all versions\)\./);
+    assert.ok(!r.related_models.models.some(m => m.nhtsa_model === 'PROMASTER'), 'the general name is not also related');
+    const broken = await modelYearRecalls('CHEVROLET', 'Silverado', 2020, exact(['SILVERADO 1500'], { general: ['BROKEN'] }));
+    assert.deepEqual([broken.count, broken.count_by_name.general], [2, { names: ['BROKEN'], count: null }]);
+    assert.match(broken.count_note, /2 campaigns filed under SILVERADO 1500; those under BROKEN \(all versions\) could not be checked\./);
   } finally { s.restore(); }
 });
 
@@ -76,22 +98,26 @@ test('without a resolution the old lookup is unchanged: the decoded name, no nam
   const s = stub();
   try {
     const r = await modelYearRecalls('CHEVROLET', 'Silverado', 2020, null);
-    assert.equal(r.count, 1);
+    assert.equal(r.count, 2);
     assert.equal(r.name_resolution, undefined);
+    assert.equal(r.count_by_name, undefined);
     assert.ok(r.related_models.models.some(m => m.nhtsa_model === 'SILVERADO 1500' && m.match === 'longer_name'));
   } finally { s.restore(); }
 });
 
-test('complaints: the resolved name counts; the general name is reported apart, not added', async () => {
+test('complaints: the resolved name and the general name count together, one per complaint, split in count_by_name', async () => {
   const s = stub();
   try {
     const names = { match: 'exact', names: ['WRANGLER 4XE'], general: ['WRANGLER'], rule: 'model_powertrain', rules: ['model_powertrain'], basis: ['4XE (the VIN\'s powertrain)'], unknown: [],
       note: 'Filed as WRANGLER 4XE by NHTSA\'s complaint data: 4XE (the VIN\'s powertrain).', decoded_model: 'Wrangler' };
     const c = await modelYearComplaints('JEEP', 'Wrangler', 2021, names);
-    assert.equal(c.count, 2);
+    assert.equal(c.count, 42);
+    assert.equal(c.complaints.length, 42);
     assert.equal(c.name_resolution.source_names[0], 'WRANGLER 4XE');
-    assert.deepEqual(c.related_names, [{ nhtsa_model: 'WRANGLER', count: 40, match: 'general_name' }]);
-    assert.match(c.related_note, /40 complaints under WRANGLER, the model's general name.*not counted here/);
+    assert.deepEqual(c.count_by_name, { specific: { names: ['WRANGLER 4XE'], count: 2 }, general: { names: ['WRANGLER'], count: 40 } });
+    assert.equal(c.count_note, '42 complaints: 2 filed under WRANGLER 4XE, 40 under WRANGLER (all versions).');
+    assert.deepEqual([c.complaints.filter(x => x.name_class === 'general').length, c.summary.crashes], [40, 0]);
+    assert.equal(c.related_names, undefined);
   } finally { s.restore(); }
 });
 

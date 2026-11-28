@@ -7,7 +7,7 @@
       "years": [2020, 2030],
       "sources": ["recalls", "complaints", "ratings", "epa"],
       "reason": "Toyota sells the fifth-generation Supra (2020 on) as the GR Supra; vPIC decodes it as model Supra.",
-      "evidence": "Checked 2026-11-28 in the local copies: EPA vehicles.csv lists only \"GR Supra\" for 2020-2026; NHTSA recalls file it as SUPRA (2020-2023) and GR SUPRA (2023); 5-Star ratings as SUPRA (2020-2026) and GR SUPRA (2025). Dealer listings of the 2026 VIN WZ1DB0G09TW077695 say \"GR Supra\"."
+      "evidence": "Checked 2026-11-28 in the local copies: EPA vehicles.csv lists only \"GR Supra\" for 2020-2026; NHTSA recalls file it as SUPRA (2020-2023) and GR SUPRA (2023); 5-Star ratings as SUPRA (2020-2026) and GR SUPRA (2025). Dealer listings of 2026 Supras (VINs WZ1DB0G...) say \"GR Supra\"."
     },
     {
       "make": "TOYOTA",

@@ -2,7 +2,7 @@
 // the defect report (2026-11-28) are fixtures as decoded fields, never live calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vinNameFacts, resolveNames, readLabel, readVariant, aliasesFor, modelNameAliases, nameTokens } from '../lib/model-names.mjs';
+import { vinNameFacts, resolveNames, readLabel, readVariant, aliasesFor, modelNameAliases, nameTokens, familyGeneral, shorterNames } from '../lib/model-names.mjs';
 
 /** A parsed decode as lib/vpic-parse.mjs gives it, from the vPIC fields a test names. */
 function decode({ year, make, model, trim = null, body = null, doors = null, vtype = null, fuel = 'Gasoline', ev = null, drive = null, gvwr = null, ...raw }) {
@@ -16,16 +16,18 @@ function decode({ year, make, model, trim = null, body = null, doors = null, vty
 }
 const facts = d => vinNameFacts(decode(d));
 
-// 1GCUYHEL5LZ149340: 2020 Chevrolet Silverado, Series 1500, crew cab 4WD, High Country.
-const SILVERADO_1500 = { year: 2020, make: 'CHEVROLET', model: 'Silverado', trim: 'High Country', body: 'Pickup', vtype: 'TRUCK', Series: '1500',
+// 1GCUYAEF2LZ114448 (a dealer listing), as decoded: 2020 Chevrolet Silverado, Series 1500, crew cab 4WD, Work Truck.
+const SILVERADO_1500 = { year: 2020, make: 'CHEVROLET', model: 'Silverado', trim: 'Work Truck', body: 'Pickup', vtype: 'TRUCK', Series: '1500',
   BodyCabType: 'Crew/Super Crew/Crew Max', drive: '4WD/4-Wheel Drive/4x4', gvwr: 'Class 2F: 7,001 - 8,000 lb (3,175 - 3,629 kg)' };
-// 1FTEX1EP4FFD06976: 2015 Ford F-150 SuperCab 4x4.
+// 1FTEX1EP4FFD06976 (mcp.vin's examples page), as decoded: 2015 Ford F-150 SuperCab 4x4.
 const F150_2015 = { year: 2015, make: 'FORD', model: 'F-150', body: 'Pickup', vtype: 'TRUCK', BodyCabType: 'Extra/Super/Quad/Double/King/Extended',
   drive: '4WD/4-Wheel Drive/4x4', gvwr: 'Class 2E: 6,001 - 7,000 lb (2,722 - 3,175 kg)' };
-// WZ1DB0G09TW077695: 2026 Toyota Supra (EPA and dealers: GR Supra).
-const SUPRA_2026 = { year: 2026, make: 'TOYOTA', model: 'Supra', trim: '3.0', body: 'Coupe', vtype: 'PASSENGER CAR', drive: 'RWD/Rear-Wheel Drive' };
-// WVWVE7CDXTW300824: 2026 Volkswagen Golf GTI (EPA: GTI).
-const GTI_2026 = { year: 2026, make: 'VOLKSWAGEN', model: 'Golf GTI', trim: 'Autobahn', body: 'Hatchback/Liftback/Notchback', vtype: 'PASSENGER CAR', drive: 'FWD/Front-Wheel Drive' };
+// WZ1DB0G01TW072071 (a dealer listing, "GR Supra 3.0"), as decoded: 2026 Toyota Supra (EPA and dealers: GR Supra).
+const SUPRA_2026 = { year: 2026, make: 'TOYOTA', model: 'Supra', trim: 'Supra 3.0', body: 'Coupe', vtype: 'PASSENGER CAR', drive: 'RWD/Rear-Wheel Drive',
+  BodyCabType: 'Not Applicable', gvwr: 'Class 1C: 4,001 - 5,000 lb (1,814 - 2,268 kg)' };
+// WVW3E7CD0TW243024 (a dealer listing), as decoded: 2026 Volkswagen Golf GTI SE (EPA: GTI).
+const GTI_2026 = { year: 2026, make: 'VOLKSWAGEN', model: 'Golf GTI', trim: 'SE', Trim2: 'w/ Leather Seats Pkg', body: 'Hatchback/Liftback/Notchback', vtype: 'PASSENGER CAR',
+  BodyCabType: 'Not Applicable', gvwr: 'Class 1C: 4,001 - 5,000 lb (1,814 - 2,268 kg)' };
 
 test('model + series: the 2020 Silverado with Series 1500 is NHTSA\'s SILVERADO 1500; 2500 is another vehicle; plain SILVERADO is general', () => {
   const r = resolveNames(facts(SILVERADO_1500), ['SILVERADO', 'SILVERADO 1500', 'SILVERADO 2500', 'SILVERADO 3500', 'SILVERADO EV'], { source: "NHTSA's recall data" });
@@ -193,4 +195,18 @@ test('NHTSA rating versions: the one that fits the VIN', () => {
   assert.deepEqual(readVariant('2020 Chevrolet Silverado 1500 PU/CC 4WD', facts({ ...SILVERADO_1500, BodyCabType: undefined })), { fits: true, exact: false, unknown: ['cab'] });
   // a car's model number is not read as a weight series
   assert.equal(readVariant('2016 Mercedes-Benz GLE 350 SUV 4WD', facts({ year: 2016, make: 'MERCEDES-BENZ', model: 'GLE-Class', body: 'SUV', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)', drive: '4WD/4-Wheel Drive/4x4' })).exact, true);
+});
+
+test('general names counted with the specific ones: only the family name (leading words, not another vPIC model of the make)', () => {
+  const s = { ...facts(SILVERADO_1500), makeModels: ['Silverado', 'Silverado HD', 'Silverado LD', 'Silverado LTD'] };
+  assert.deepEqual(familyGeneral(s, ['SILVERADO 1500'], ['SILVERADO']), ['SILVERADO']);
+  assert.deepEqual(familyGeneral(s, ['SILVERADO 2500'], ['SILVERADO HD']), []);          // not the leading words of the specific name
+  const corolla = { ...facts({ year: 2026, make: 'TOYOTA', model: 'Corolla', body: 'Sedan/Saloon', vtype: 'PASSENGER CAR' }), makeModels: ['Corolla', 'COROLLA CROSS'] };
+  assert.deepEqual(familyGeneral(corolla, ['COROLLA HYBRID'], ['COROLLA']), ['COROLLA']);
+  assert.deepEqual(familyGeneral(corolla, ['COROLLA CROSS HYBRID'], ['COROLLA']), []);    // COROLLA + CROSS is vPIC's COROLLA CROSS
+  // the source's names that are the decoded name's leading words (used only where the source never uses the decoded name)
+  const pm = facts({ year: 2025, make: 'RAM', model: 'Promaster 2500', body: 'Cargo Van', vtype: 'TRUCK' });
+  assert.deepEqual(shorterNames(pm, ['1500', '2500', 'PROMASTER', 'PROMASTER BEV']), ['PROMASTER']);
+  assert.deepEqual(shorterNames(facts({ year: 2026, make: 'LINCOLN', model: 'Navigator L' }), ['AVIATOR', 'NAVIGATOR']), ['NAVIGATOR']);
+  assert.deepEqual(shorterNames(facts({ year: 2026, make: 'LINCOLN', model: 'Navigator' }), ['NAVIGATOR']), []);
 });

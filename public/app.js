@@ -464,7 +464,7 @@ function renderCampaigns(r, check = '') {
     return;
   }
   const related = relatedCampaignsHTML(rec);
-  const nameNote = nameNoteHTML(rec);
+  const nameNote = splitNoteHTML(rec) + nameNoteHTML(rec);
   if (rec?.count === null && rec?.candidates) {
     badge.textContent = '?';
     badge.className = 'count-badge';
@@ -518,6 +518,15 @@ function renderCampaigns(r, check = '') {
   $('#recalls-body').innerHTML = '<p class="empty-state">Campaigns for this make, model and year; your VIN may not be affected.</p>' + nameNote + items + showMore + check + related;
 }
 
+// The count's split when the general name adds to it, values first: "6 under SILVERADO 1500 · 14 under SILVERADO (all versions)".
+function splitNoteHTML(block) {
+  const s = block?.count_by_name?.specific, g = block?.count_by_name?.general;
+  if (!s || !g) return '';
+  if (g.count === null) return `<p class="empty-state name-note">${esc(s.count)} under ${esc(s.names.join(', '))} · ${esc(g.names.join(', '))} (all versions) not checked</p>`;
+  if (!g.count) return '';
+  return `<p class="empty-state name-note">${s.count ? `${esc(s.count)} under ${esc(s.names.join(', '))} · ` : ''}${esc(g.count)} under ${esc(g.names.join(', '))} (all versions)</p>`;
+}
+
 // One line when a source files this vehicle under another name than vPIC's (lib/model-names.mjs): "Filed as SILVERADO 1500 ...".
 function nameNoteHTML(block) {
   const n = block?.name_resolution;
@@ -526,7 +535,7 @@ function nameNoteHTML(block) {
 
 // Campaigns NHTSA files under other model names (CR-V HYBRID for a CR-V, F150 for F-150).
 // Shown apart from the exact list and never added to its count.
-const RELATED_MATCH_TEXT = { general_name: 'general model name', longer_name: 'longer model name', spelling: 'different spelling', parenthetical: 'name without the bracketed part', family_name: 'model within the family', make_name: 'name with or without the make', shorter_name: 'shorter model name', trailing_name: 'last part of the model name' };
+const RELATED_MATCH_TEXT = { longer_name: 'longer model name', spelling: 'different spelling', parenthetical: 'name without the bracketed part', family_name: 'model within the family', make_name: 'name with or without the make', shorter_name: 'shorter model name', trailing_name: 'last part of the model name' };
 function relatedCampaignsHTML(rec) {
   const rel = rec?.related_models;
   if (rec?.related_campaigns_found === null) return '<p class="empty-state">Related NHTSA model names could not be checked, so campaigns filed under another model name may be missing.</p>';
@@ -547,7 +556,7 @@ function relatedCampaignsHTML(rec) {
   const total = (rel.count || 0) + (flatOnly?.count || 0);
   const unchecked = rel.unchecked_labels?.length ? `<p class="empty-state">${esc(rel.unchecked_labels.length)} more related model name${rel.unchecked_labels.length === 1 ? ' was' : 's were'} not checked.</p>` : '';
   return `<h3>Related model names · ${esc(total)} campaign${total === 1 ? '' : 's'}</h3>
-    <p class="empty-state">These may or may not apply to this vehicle. NHTSA files them for the same make and year under another model name, such as a hybrid or body-style name. They are not counted above. Check your VIN with the manufacturer or NHTSA.</p>${groups}${flatList}${unchecked}`;
+    <p class="empty-state">These may or may not apply to this vehicle. NHTSA files them for the same make and year under another model name, such as another version, a hybrid or a body-style name. They are not counted above. Check your VIN with the manufacturer or NHTSA.</p>${groups}${flatList}${unchecked}`;
 }
 
 window.toggleRecalls = function(btn) {
@@ -578,7 +587,7 @@ function renderComplaints(r) {
       : '<div class="empty-state">Complaint lookup is temporarily unavailable. Please try again.</div>';
     return;
   }
-  const nameNote = nameNoteHTML(c) + (c?.related_note ? `<p class="empty-state name-note">${esc(c.related_note)}</p>` : '');
+  const nameNote = splitNoteHTML(c) + nameNoteHTML(c);
   if (c?.count === null && c?.candidates) {
     // The VIN does not say which version it is: each name's count, never zero.
     badge.textContent = '?';

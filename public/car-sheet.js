@@ -464,9 +464,14 @@ const CarSheet = (() => {
       + `<span class="sheet-source">mcp.vin shows the model year’s campaigns; only the maker or NHTSA can say whether this car’s repairs are done.</span></span>`
       + `<span class="sheet-print-only">Not checked by mcp.vin. Check at ${esc(where)}.</span>`;
     const oneOf = x => x.candidates.map(k => `${k.nhtsa_model}: ${fmt(k.count)}`).join('; ');
+    // The count's split when the general name adds to it: " (6 as SILVERADO 1500, 14 as SILVERADO, all versions)".
+    const split = x => {
+      const sp = x && x.count_by_name && x.count_by_name.specific, g = x && x.count_by_name && x.count_by_name.general;
+      return sp && g && g.count ? ` (${sp.count ? `${fmt(sp.count)} as ${sp.names.join(', ')}, ` : ''}${fmt(g.count)} as ${g.names.join(', ')}, all versions)` : '';
+    };
     const campaigns = rec && rec.count === null && rec.candidates ? `Depends on the version, which the VIN does not give (${oneOf(rec)})`
       : !rec || rec.available === false || typeof rec.count !== 'number' ? 'Unknown (lookup unavailable)'
-      : `${fmt(rec.count)} for the ${name}`;
+      : `${fmt(rec.count)} for the ${name}${split(rec)}`;
     const related = rec && rec.related_models && rec.related_models.available && rec.related_models.count > 0 ? ` (plus ${fmt(rec.related_models.count)} filed under related model names; they may not apply)` : '';
     const otherName = rec && rec.count === 0 && !related && (rec.related_campaigns_found === null || (rec.related_models && rec.related_models.decoded_name_in_recall_data === false))
       ? ' (NHTSA may file campaigns for this vehicle under another model name)' : '';
@@ -476,7 +481,7 @@ const CarSheet = (() => {
       : esc(c && c.count === null && c.candidates ? `Depends on the version, which the VIN does not give (${oneOf(c)})`
         : !c || c.available === false || typeof c.count !== 'number'
         ? (c && c.reason === 'lookup_not_loaded' ? 'Unknown (could not be loaded here; reload the report)' : 'Unknown (lookup unavailable)')
-        : `${fmt(c.count)} for this model year`);
+        : `${fmt(c.count)} for this model year${split(c)}`);
     const stars = rat.rated && num(rat.overall) ? `${rat.overall} of 5 stars overall` : rat.rated ? 'Rated, but no overall score published'
       : rat.candidates && rat.candidates.length ? `Depends on the version, which the VIN does not give (${rat.candidates.map(k => `${k.nhtsa_model}: ${k.overall ? k.overall + ' of 5' : 'no overall score'}`).join('; ')})`
       : 'No NHTSA rating found';
