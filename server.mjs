@@ -633,12 +633,14 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
       logSecurityEvent.run('account_delete_fail', req.ip, `user ${user.id}`, 'warn');
       return res.status(401).json({ error: 'Wrong password' });
     }
-    const like = '%' + user.email.slice(0, 50).replace(/[\\%_]/g, c => '\\' + c) + '%';
+    // The security events that name this address, exactly as they were written (register: the address entered;
+    // login: the first 50 characters after a fixed prefix). Not a substring match: deleting a@x.com keeps aa@x.com's.
+    const named = [user.email, `unknown email: ${user.email.slice(0, 50)}`, `wrong password for: ${user.email.slice(0, 50)}`];
     db.transaction(() => {
       // saved_vins and output_preferences go with the user row (ON DELETE CASCADE)
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
       db.prepare('UPDATE request_log SET user_id = NULL WHERE user_id = ?').run(user.id);
-      db.prepare("DELETE FROM security_events WHERE detail LIKE ? ESCAPE '\\'").run(like);
+      db.prepare("DELETE FROM security_events WHERE event_type IN ('duplicate_register', 'login_fail') AND detail COLLATE NOCASE IN (?, ?, ?)").run(...named);
     })();
     req.user = null; // keep this request's log row free of the deleted id
     res.json({ deleted: true });

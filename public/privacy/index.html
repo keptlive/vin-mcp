@@ -52,8 +52,8 @@
 
     <h3>Request logs</h3>
     <p>For every request we record the IP address, the time, the method and path (the path of a lookup contains the VIN), the response status and size, how long it took, the browser or client name, and your account number if you are signed in. We use these logs to keep the service running, to apply rate limits and to stop abuse.</p>
-    <p>Two more logs: the web server&rsquo;s access log (IP address, time, the full address requested with any query, status, size, referring page, browser name), deleted daily; and the server&rsquo;s service log (time, method and path of each request, no IP address), kept until its space fills, about two weeks.</p>
-    <p>Security events record the IP address and what happened: rate-limit hits (with the path), and failed sign-ins and registrations (with the email address entered).</p>
+    <p>Two more logs: the web server&rsquo;s access log (IP address, time, the full address requested with any query, status, size, referring page, browser name) and a second web server log with the same fields, both deleted daily; and the server&rsquo;s service log (time, method and path of each request, no IP address), kept until its space fills, about two weeks.</p>
+    <p>Security events record the IP address and what happened: rate-limit hits (with the path), failed sign-ins and registrations (with the email address entered), and failed attempts to delete an account (with the account number).</p>
 
     <h3 id="decode-corrections">When you report a decode error</h3>
     <p>The report and the car sheet check the official decode against other public records and mark values that are corrected, doubtful or filled in. If a decoded value is wrong for your vehicle, &ldquo;Report a decode error&rdquo; lets you say which field and what your vehicle has. We store the field, the value, how you know it (if you choose one) and the note you enter, what the VIN decodes to (model year, make, model, trim), what the report showed for that field (the official value, the checked value and its status), the first 11 characters of the VIN only (not its serial number), and the time. The report itself stores no IP address and no account. Like every request, the request log below records that one was sent. Reports are read by us before any use, are never shown to other readers and never change a value on the site by themselves. Please leave personal details out of the note.</p>
@@ -80,8 +80,8 @@
       <thead><tr><th>Data</th><th>Kept for</th></tr></thead>
       <tbody>
         <tr><td>Request logs (IP address, path, client name)</td><td>30 days</td></tr>
-        <tr><td>Security events (IP address; failed sign-ins with the email address entered; rate-limit hits)</td><td>90 days</td></tr>
-        <tr><td>Web server access log (IP address, full address requested)</td><td>About one day</td></tr>
+        <tr><td>Security events (IP address; failed sign-ins with the email address entered; failed account deletions with the account number; rate-limit hits)</td><td>90 days</td></tr>
+        <tr><td>Web server access logs, two files (IP address, full address requested)</td><td>About one day</td></tr>
         <tr><td>Service log (time, method and path; no IP address)</td><td>About two weeks</td></tr>
         <tr><td>Reports for a VIN in server memory</td><td>Up to one hour</td></tr>
         <tr><td>Placard and fuel tank corrections</td><td>Up to one year</td></tr>
@@ -119,7 +119,7 @@
     <ul>
       <li><strong>Use it without an account.</strong> Lookups, the API and the public MCP tools need no sign-up.</li>
       <li><strong>Remove saved vehicles</strong> one at a time from the Saved vehicles panel.</li>
-      <li><strong>Delete your account</strong> from the account menu on the website: choose Delete account and confirm with your password. Your account, saved vehicles and settings are removed at once, your account number is removed from the request logs, and security events that name your email address are deleted.</li>
+      <li><strong>Delete your account</strong> from the account menu on the website: choose Delete account and confirm with your password. Your account, saved vehicles and settings are removed at once, your account number is removed from the request logs, and security events that name your email address are deleted. A failed attempt to delete the account (a wrong password) is a security event with the account number; it is kept 90 days like the others.</li>
       <li><strong>Clear recent reports</strong> from the Saved vehicles panel, or by clearing site data in your browser. This also clears transmission choices kept in your browser.</li>
       <li><strong>Ask us.</strong> Email <a href="mailto:privacy@mcp.vin">privacy@mcp.vin</a> to get a copy of your data, to correct it, or to have it deleted if you cannot sign in. We answer within 30 days.</li>
     </ul>
