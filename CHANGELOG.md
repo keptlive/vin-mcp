@@ -1,0 +1,26 @@
+# Changelog
+
+## 1.8.0 (not yet released)
+
+Everything since 1.7.0 (October 2026), in short:
+
+- **VIN decoding runs on mcp.vin**: NHTSA's vPIC decoder on NHTSA's monthly database, with reviewed rule fixes; the
+  live vPIC API is only a fallback. Each report carries decode checks against NHTSA test-vehicle records and EPA data.
+- **Local copies of public data, refreshed on a schedule and checked before use**: NHTSA recalls, complaints, safety
+  ratings, manufacturer communications, investigations and recall build dates (daily or weekly), the vPIC database
+  (monthly) and, new in this release, EPA's fuel economy files (weekly). Each file is built on the build server,
+  passes a gate (integrity, schema, row floors, limited drops, known answers), is installed with a rollback copy, and
+  is watched by a freshness check ([docs/nhtsa-local-data.md](docs/nhtsa-local-data.md)).
+- **No requests to vehicle manufacturers**: VIN recall status became links to the manufacturer's and NHTSA's
+  recall pages.
+- **Research lookups from the local EPA copy**: EPA catalog menus, vehicle records and emissions answer from
+  mcp.vin's copy, with `data_source` saying so; FuelEconomy.gov is asked only when the copy cannot answer.
+- **Cached answers**: an answer the live API gave as a fallback, or one standing in for a failed lookup, is kept a few
+  minutes, not hours; any cached answer is dropped once the data file it came from is replaced.
+- **New in the reports**: Price tab (asking prices from public dealer listings), Tires tab, NHTSA's own photos of the
+  vehicles it crash-tested, NHTSA test-vehicle tire placards and capacities, EPA test cars, parts content (AALA),
+  historical theft rates.
+- **Site**: `/terms/` (draft terms of use), `GET /api/health` (version and each local data file's dates), redirects
+  for `/docs`, `/developers`, `/integrations`, `/connect`, `/about`, `/privacy-policy` and `/terms`; the privacy page
+  and the public text describe what the code does; every outside request and the terms that allow it are listed in
+  [docs/data-sources.md](docs/data-sources.md).
