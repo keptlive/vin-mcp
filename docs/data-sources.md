@@ -1,4 +1,4 @@
-# Data sources and coverage - v1.9.0
+# Data sources and coverage - v1.9.1
 
 Sources and implementation reviewed 24 October 2026. Public research requires no paid data
 provider. Hosting, maintenance and upstream availability remain operational considerations.

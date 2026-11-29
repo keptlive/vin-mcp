@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.9.1 (29 November 2026)
 
 - **MINI names**: complaints and recalls filed under the plain model name (CLUBMAN, COUNTRYMAN) count again beside the
   series-first names (a 2013 Cooper Clubman: 3 -> 16 complaints, 13 of them under CLUBMAN, as in 1.8.0), and 5-Star

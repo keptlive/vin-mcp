@@ -7,7 +7,7 @@
 
 mcp.vin combines free public vehicle data from NHTSA, EPA and DOE (fueleconomy.gov), Transport Canada and the Federal Reserve, with NHTSA's own photos of the vehicles it crash-tested (no stock photos) and dealer asking prices from its own index of dealer listings (the Price tab). Decodes, recalls, complaints, safety ratings and fuel economy are served from mcp.vin's own dated copies of NHTSA's and EPA's public files, refreshed on a schedule; NHTSA's and EPA's live services are only a fallback. mcp.vin never asks a vehicle manufacturer about a VIN. Public lookups require no API key or account; rate limits apply. Saved vehicles and preferences require a website account. Available as a unified website, REST API, and MCP server for AI assistants.
 
-The current hosted and GitHub source release is 1.9.0. All 22 tools, grouped by task, are listed at https://mcp.vin/api/tools and through MCP tools/list. Research endpoint details are at https://mcp.vin/research/api.json; exact coverage is at https://mcp.vin/api/research/capabilities. The npm package may lag the hosted and source release.
+The current hosted and GitHub source release is 1.9.1. All 22 tools, grouped by task, are listed at https://mcp.vin/api/tools and through MCP tools/list. Research endpoint details are at https://mcp.vin/research/api.json; exact coverage is at https://mcp.vin/api/research/capabilities. The npm package may lag the hosted and source release.
 
 The website combines VIN reports, comparison, configuration research, safety evidence, ownership costs, saved vehicles, coverage and developer tools. Old /research/ links retain their query parameters and section destinations.
 
