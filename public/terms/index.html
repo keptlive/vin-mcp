@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<!-- DRAFT for the owner's review (2026-11-28): the sentences that need the owner's decision are listed in the pull request. -->
+<html lang="en">
+<head>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Terms of Use | mcp.vin</title>
+  <meta name="description" content="The terms for using mcp.vin's free website, REST API and MCP server: public data provided as is, what a report is not, fair use and rate limits.">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#6366f1">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="canonical" href="https://mcp.vin/terms/">
+  <meta property="og:title" content="Terms of Use | mcp.vin">
+  <meta property="og:description" content="The terms for using mcp.vin's free website, REST API and MCP server.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://mcp.vin/terms/">
+  <meta property="og:image" content="https://mcp.vin/og-image.png">
+  <meta property="og:site_name" content="mcp.vin">
+  <meta name="twitter:card" content="summary">
+
+  <link rel="stylesheet" href="/style.css?v=2">
+  <link rel="stylesheet" href="/article.css?v=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+  <nav class="article-nav">
+    <a href="/" class="nav-brand">mcp<span class="dot">.</span>vin</a>
+    <a href="/" class="nav-back">&larr; Back to decoder</a>
+  </nav>
+
+  <div class="article-wrap">
+    <div class="breadcrumb">
+      <a href="/">Home</a><span>&rsaquo;</span>Terms of Use
+    </div>
+
+    <div class="article-meta">
+      <span class="meta-date">Effective November 28, 2026</span>
+    </div>
+
+    <h1>Terms of Use</h1>
+
+    <p class="article-lead">mcp.vin is a free service that decodes vehicle identification numbers and shows public vehicle data. These terms cover the website at mcp.vin, the REST API under <code>mcp.vin/api</code> and the MCP server at <code>mcp.vin/mcp</code>. By using them you accept these terms.</p>
+
+    <p>mcp.vin is operated by Matthew Broudy. How we handle data is in the <a href="/privacy/">Privacy Policy</a>.</p>
+
+    <h2>Free, and provided as is</h2>
+    <p>The service is free. It is provided as is, without any warranty. It can be slow, unavailable or changed at any time. To the extent the law allows, we are not liable for any loss that comes from using the service or relying on its data.</p>
+
+    <h2>The data</h2>
+    <p>The data comes from public sources: NHTSA, EPA and the U.S. Department of Energy (fueleconomy.gov), Transport Canada and the Federal Reserve, mostly served from our own dated copies of their public files, and from public dealer listings. It can be wrong, late or incomplete, and a decode can differ from the actual vehicle. Each report says where its data came from. Check anything important with the source. The sources and the terms they publish are listed under <a href="/privacy/#sources">Sources and independence</a>.</p>
+
+    <h2>What a report is not</h2>
+    <ul>
+      <li><strong>Not a vehicle history report.</strong> It does not show accidents, title brands, odometer readings or past owners.</li>
+      <li><strong>Not a recall check for one car.</strong> Recalls are listed for the make, model and year. mcp.vin does not check whether a car&rsquo;s recall repairs are done: check the VIN with the manufacturer or at <a href="https://www.nhtsa.gov/recalls">nhtsa.gov/recalls</a>.</li>
+      <li><strong>Prices are estimates.</strong> The Price tab shows what dealers ask for similar cars, with trade-in and private-sale figures worked out from those prices by rules of thumb. They are not offers, appraisals or what a car will sell for.</li>
+    </ul>
+
+    <h2>Fair use</h2>
+    <p>Use the website, the API and the MCP server to look up vehicles. Keep within the published rate limits, which count per IP address and per endpoint: 30 requests a minute for reports, 60 for validation and photos, 5 for batches, 60 for the MCP server. Requests over a limit are refused. Do not try to overload the service, get around its limits, or copy its data in bulk. We may block traffic that does.</p>
+
+    <h2>Accounts</h2>
+    <p>An account is optional. Keep your password to yourself; you are responsible for what is done with your account. You can delete it at any time from the account menu; the <a href="/privacy/#your-choices">Privacy Policy</a> says what is stored and what deletion removes.</p>
+
+    <h2>Independence</h2>
+    <p>mcp.vin is an independent service. It is not affiliated with or endorsed by NHTSA, EPA, the U.S. Department of Energy, Transport Canada, the Federal Reserve, any dealer or any vehicle manufacturer. Make and model names belong to their owners and are used only to describe vehicles.</p>
+
+    <h2>Changes to these terms</h2>
+    <p>If we change these terms, we will update this page and its effective date. The page history is public in the <a href="https://github.com/keptlive/vin-mcp/commits/main/public/terms/index.html">project repository</a>.</p>
+
+    <h2>Contact</h2>
+    <p>Matthew Broudy &middot; <a href="mailto:privacy@mcp.vin">privacy@mcp.vin</a></p>
+  </div>
+
+  <footer class="footer">
+    <p>Data from NHTSA, EPA and DOE (fueleconomy.gov), Transport Canada and the Federal Reserve. Prices from public dealer listings. Photos: NHTSA test vehicles. mcp.vin is an independent free service, not affiliated with or endorsed by NHTSA, EPA, the U.S. Department of Energy, Transport Canada, the Federal Reserve or any vehicle manufacturer. <a href="/privacy/#sources">Sources</a> &middot; <a href="/examples/">Example reports</a> &middot; <a href="/privacy/">Privacy</a> &middot; <a href="/terms/">Terms</a> &middot; <a href="https://github.com/keptlive/vin-mcp">GitHub project</a></p>
+  </footer>
+
+</body>
+</html>

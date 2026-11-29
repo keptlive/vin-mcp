@@ -30,6 +30,7 @@ import { validateDecodeCorrection, insertDecodeCorrection, listDecodeCorrections
 import { readFile } from 'node:fs/promises';
 import { createToolRegistry } from './lib/mcp/index.mjs';
 import { VERSION } from './lib/version.mjs';
+import { health } from './lib/health.mjs';
 
 const { JWT_SECRET, ADMIN_KEY } = loadRuntimeSecrets();
 const { createMcpServer, toolCatalog, toolNames: MCP_TOOL_NAMES } = createToolRegistry({ db, JWT_SECRET });
@@ -632,12 +633,14 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
       logSecurityEvent.run('account_delete_fail', req.ip, `user ${user.id}`, 'warn');
       return res.status(401).json({ error: 'Wrong password' });
     }
-    const like = '%' + user.email.slice(0, 50).replace(/[\\%_]/g, c => '\\' + c) + '%';
+    // The security events that name this address, exactly as they were written (register: the address entered;
+    // login: the first 50 characters after a fixed prefix). Not a substring match: deleting a@x.com keeps aa@x.com's.
+    const named = [user.email, `unknown email: ${user.email.slice(0, 50)}`, `wrong password for: ${user.email.slice(0, 50)}`];
     db.transaction(() => {
       // saved_vins and output_preferences go with the user row (ON DELETE CASCADE)
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
       db.prepare('UPDATE request_log SET user_id = NULL WHERE user_id = ?').run(user.id);
-      db.prepare("DELETE FROM security_events WHERE detail LIKE ? ESCAPE '\\'").run(like);
+      db.prepare("DELETE FROM security_events WHERE event_type IN ('duplicate_register', 'login_fail') AND detail COLLATE NOCASE IN (?, ?, ?)").run(...named);
     })();
     req.user = null; // keep this request's log row free of the deleted id
     res.json({ deleted: true });
@@ -719,6 +722,11 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });
+  });
+
+  // For an outside uptime monitor: version and each local data file's dates (lib/health.mjs). No per-request data.
+  app.get('/api/health', (req, res) => {
+    try { res.setHeader('Cache-Control', 'no-store'); res.json(health()); } catch (err) { safeError(res, err); }
   });
 
   // ======== Observability API (admin-only, secured by ADMIN_KEY) ========
@@ -859,6 +867,12 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
       db_size_mb: (() => { try { const s = db.prepare("SELECT page_count * page_size as size FROM pragma_page_count(), pragma_page_size()").get(); return Math.round(s.size / 1048576 * 100) / 100; } catch { return 0; } })(),
     });
   });
+
+  // Pages people and directory crawlers ask for that live elsewhere (404s in the access log, November 2026).
+  const PAGE_REDIRECTS = { '/privacy-policy': '/privacy/', '/terms': '/terms/', '/docs': '/vin-decoder-api/', '/developers': '/vin-decoder-api/',
+    '/integrations': '/vin-decoder-api/', '/connect': '/vin-decoder-api/', '/about': '/' };
+  // Routes match with or without a trailing slash: '/terms/' itself is the page, not a redirect.
+  for (const [from, to] of Object.entries(PAGE_REDIRECTS)) app.get(from, (req, res, next) => (req.path === to ? next() : res.redirect(301, to)));
 
   // /api/decode/:vin -> redirect to /api/vin/:vin (common guess path)
   app.get("/api/decode/:vin", (req, res) => {

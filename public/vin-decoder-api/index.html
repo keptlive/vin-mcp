@@ -32,7 +32,7 @@
     "author": {"@type": "Organization", "name": "mcp.vin", "url": "https://mcp.vin"},
     "publisher": {"@type": "Organization", "name": "mcp.vin"},
     "datePublished": "2026-03-15",
-    "dateModified": "2026-11-16",
+    "dateModified": "2026-11-28",
     "url": "https://mcp.vin/vin-decoder-api/"
   }
   </script>
@@ -73,7 +73,7 @@
       "name": "Where does the data come from?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "From public U.S. government sources: NHTSA vPIC for specifications, NHTSA for recalls, complaints and crash-test ratings, and the EPA for fuel economy. Photos, when shown, are NHTSA's own photos of a vehicle it crash-tested (the same make, model and body style), served by mcp.vin; they are not the decoded vehicle and there are no stock photos."
+        "text": "From public U.S. government sources: NHTSA vPIC for specifications, NHTSA for recalls, complaints and crash-test ratings, and the EPA for fuel economy. mcp.vin keeps dated copies of these public files and refreshes them on a schedule; the live government APIs are only a fallback. Photos, when shown, are NHTSA's own photos of a vehicle it crash-tested (the same make, model and body style), served by mcp.vin; they are not the decoded vehicle and there are no stock photos. Prices come from mcp.vin's own index of dealer listings."
       }
     },
     {
@@ -169,7 +169,7 @@
 }</code></pre>
 
     <ul>
-      <li><strong>Sources in one response:</strong> NHTSA vPIC, NHTSA recalls, NHTSA complaints, NHTSA safety ratings, EPA fuel economy and stock photos.</li>
+      <li><strong>Sources in one response:</strong> NHTSA vPIC, recalls, complaints and safety ratings, EPA fuel economy, and photos of a vehicle NHTSA tested (no stock photos), served from mcp.vin&rsquo;s own dated copies of the public files.</li>
       <li><strong>Rate limits per IP address:</strong> 30 requests a minute for reports, 60 a minute for validation, 5 a minute for batches of up to 50 VINs.</li>
       <li><strong>Transport:</strong> HTTPS only. Call it from your server or script; browsers on other sites are blocked by CORS.</li>
       <li><strong>Size:</strong> the report carries the 25 most recent complaints for the model year, with the total count and summary. Add <code>?complaints=all</code> for every complaint.</li>
@@ -181,7 +181,7 @@
 
     <p>You could scrape the NHTSA website. That works until the markup changes and your parser breaks at 2 AM. A proper API gives you a stable JSON contract that won't shift under you.</p>
 
-    <p>Most VIN decoder APIs charge per request or require a monthly subscription. The mcp.vin API doesn't. It wraps the NHTSA's vPIC (Vehicle Product Information Catalog) database behind a clean REST endpoint and returns everything the NHTSA knows about that VIN.</p>
+    <p>Most VIN decoder APIs charge per request or require a monthly subscription. The mcp.vin API doesn't. It runs NHTSA's own vPIC (Vehicle Product Information Catalog) decoder on its copy of NHTSA's monthly vPIC database and returns everything vPIC holds for that VIN, behind a clean REST endpoint.</p>
 
     <h2 id="endpoints">API Endpoints</h2>
 
@@ -220,6 +220,11 @@
     <div class="info-card">
       <div class="info-card-title">Batch decode</div>
       <div class="info-card-desc"><code>POST https://mcp.vin/api/batch</code> &mdash; Decode up to 50 VINs in a single request. Send an object with a <code>vins</code> array of VIN strings.</div>
+    </div>
+
+    <div class="info-card">
+      <div class="info-card-title">Health</div>
+      <div class="info-card-desc"><code>GET https://mcp.vin/api/health</code> &mdash; For uptime monitors: status, version and each local data file&rsquo;s date.</div>
     </div>
 
     <h2 id="response">Response Format</h2>
@@ -337,7 +342,7 @@ print(report.get("vehicle"))</code></pre>
         </tr>
         <tr>
           <td>Data source</td>
-          <td>NHTSA vPIC + EPA</td>
+          <td>NHTSA + EPA public files</td>
           <td>NHTSA + proprietary</td>
         </tr>
         <tr>
@@ -352,7 +357,7 @@ print(report.get("vehicle"))</code></pre>
         </tr>
         <tr>
           <td>Vehicle photos</td>
-          <td>Yes</td>
+          <td>Yes (NHTSA test vehicles)</td>
           <td>Rare</td>
         </tr>
         <tr>
@@ -384,7 +389,7 @@ print(report.get("vehicle"))</code></pre>
     <p>Per IP address: 30 requests a minute for full reports, recalls, complaints, safety ratings and fuel economy; 60 a minute for validation; 5 a minute for batch requests of up to 50 VINs.</p>
 
     <h3>Where does the data come from?</h3>
-    <p>From public U.S. government sources: NHTSA vPIC for specifications, NHTSA for recalls, complaints and crash-test ratings, and the EPA for fuel economy. Photos, when shown, are NHTSA's own photos of a vehicle it crash-tested (the same make, model and body style), served by mcp.vin; they are not the decoded vehicle and there are no stock photos.</p>
+    <p>From public U.S. government sources: NHTSA vPIC for specifications, NHTSA for recalls, complaints and crash-test ratings, and the EPA for fuel economy. mcp.vin keeps dated copies of these public files and refreshes them on a schedule; the live government APIs are only a fallback. Photos, when shown, are NHTSA's own photos of a vehicle it crash-tested (the same make, model and body style), served by mcp.vin; they are not the decoded vehicle and there are no stock photos. Prices come from mcp.vin's own index of dealer listings.</p>
 
     <h3>Does it tell me whether a recall was repaired on a specific car?</h3>
     <p>The recalls endpoint lists campaigns for the make, model and year. It does not establish whether a specific vehicle is affected or repaired. mcp.vin does not check a VIN's recall repairs: the recall-status endpoint returns links to the manufacturer's own recall page and to NHTSA's, where the owner can check.</p>
@@ -411,7 +416,7 @@ print(report.get("vehicle"))</code></pre>
   </div>
 
   <footer class="footer">
-    <p>Data from NHTSA, EPA and DOE (fueleconomy.gov), Transport Canada and the Federal Reserve. Photos: NHTSA test vehicles. mcp.vin is an independent free service, not affiliated with or endorsed by NHTSA, EPA, the U.S. Department of Energy, Transport Canada, the Federal Reserve or any vehicle manufacturer. <a href="/privacy/#sources">Sources</a> &middot; <a href="/examples/">Example reports</a> &middot; <a href="/privacy/">Privacy</a> &middot; <a href="https://github.com/keptlive/vin-mcp">GitHub project</a></p>
+    <p>Data from NHTSA, EPA and DOE (fueleconomy.gov), Transport Canada and the Federal Reserve. Prices from public dealer listings. Photos: NHTSA test vehicles. mcp.vin is an independent free service, not affiliated with or endorsed by NHTSA, EPA, the U.S. Department of Energy, Transport Canada, the Federal Reserve or any vehicle manufacturer. <a href="/privacy/#sources">Sources</a> &middot; <a href="/examples/">Example reports</a> &middot; <a href="/privacy/">Privacy</a> &middot; <a href="/terms/">Terms</a> &middot; <a href="https://github.com/keptlive/vin-mcp">GitHub project</a></p>
   </footer>
 
 </body>

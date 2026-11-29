@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Known answers for a freshly built NHTSA-derived data file, asked through the site's own lookup code (lib/*.mjs),
+// Known answers for a freshly built NHTSA- or EPA-derived data file, asked through the site's own lookup code (lib/*.mjs),
 // so a file the deployed code cannot read, or one that lost well-known rows, never replaces the live copy.
 // Used by scripts/nhtsa_datasets.py gate (on the build server and again on the web server before a swap).
 //
@@ -12,9 +12,13 @@ import {lookupRecallLabels} from '../lib/recall-labels.mjs';
 import {investigations} from '../lib/investigations.mjs';
 import {communications} from '../lib/communications.mjs';
 import {decodeLocal, closeVpicLocal} from '../lib/vpic-local.mjs';
+import {fuelIndexRows} from '../lib/fueleconomy-index.mjs';
+import {localMenu, localRecord, localEmissions} from '../lib/epa-local.mjs';
 
 const campaigns = r => new Set((r?.results || []).map(x => x.NHTSACampaignNumber));
 const vpicValue = (d, name) => d?.values?.[name] ?? d?.Results?.[0]?.[name] ?? null;
+
+const mpg = r => [r?.city08, r?.highway08, r?.comb08].map(Number).join('/');
 
 export const CHECKS = {
   'nhtsa-recalls': file => {
@@ -62,6 +66,21 @@ export const CHECKS = {
     return [
       ['2015 Ford F-150 has at least 200 manufacturer communications', r.available === true && r.total >= 200, r.total ?? r],
       ['communication rows carry their fields', ['id', 'bulletin', 'received', 'summary', 'components'].every(k => r.data?.[0]?.[k] !== undefined), Object.keys(r.data?.[0] || {})],
+    ];
+  },
+  'fueleconomy': file => {
+    const nissan = fuelIndexRows(2018, 'Nissan', file);
+    const rogue = nissan.available ? nissan.rows.find(r => Number(r.id) === 39691) : null;
+    const record = localRecord(39691, {file});
+    const options = localMenu('options', {year: 2018, make: 'Nissan', model: 'Rogue AWD'}, {file});
+    const camry = fuelIndexRows(2003, 'Toyota', file);
+    const em = localEmissions(39691, {file});
+    return [
+      ['2018 Nissan Rogue AWD (EPA id 39691) is 25/32/27 mpg in the fuel matcher\'s table', mpg(rogue) === '25/32/27' && rogue?.model === 'Rogue AWD', rogue ? mpg(rogue) : nissan],
+      ['the research record of 39691 says the same', record.available === true && mpg(record.record) === '25/32/27' && record.record?.drive === 'All-Wheel Drive', record.record ? mpg(record.record) : record],
+      ['the 2018 Nissan Rogue AWD options menu lists 39691', (options.menuItem || []).some(i => i.value === '39691' && /^Auto \(variable gear ratios\), 4 cyl, 2\.5 L$/.test(i.text)), options.menuItem ?? options],
+      ['39691 has emissions rows', Array.isArray(em.emissions?.emissionsInfo) && em.emissions.emissionsInfo.length >= 2, em.emissions ?? em],
+      ['2003 Toyota has at least 40 configurations', camry.available && camry.rows.length >= 40, camry.rows?.length ?? camry],
     ];
   },
   'vpic': file => {

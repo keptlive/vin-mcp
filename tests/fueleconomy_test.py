@@ -1,4 +1,4 @@
-import csv, importlib.util, io, json, pathlib, sqlite3, tempfile, unittest, zipfile
+import contextlib, csv, importlib.util, io, json, pathlib, sqlite3, tempfile, unittest, zipfile
 
 spec = importlib.util.spec_from_file_location('importer', pathlib.Path(__file__).resolve().parents[1]/'scripts/import-fueleconomy.py')
 importer = importlib.util.module_from_spec(spec)
@@ -64,6 +64,31 @@ class FuelEconomyImportTest(unittest.TestCase):
                 importer.build(root/'bad.zip', root/'emissions.csv.zip', target)
             self.assertEqual(target.read_bytes(), before)
             self.assertEqual(list(root.glob('fueleconomy-build-*')), [])
+
+    def test_full_records_and_every_emission_row_for_the_research_lookups(self):
+        # schema 2 (2026-11-28): the whole CSV row per id and every emissions row (one per sales area) for lib/epa-local.mjs
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory); target = root/'out'/'fueleconomy.db'
+            (root/'vehicles.csv.zip').write_bytes(zipped('vehicles.csv', HEADER, [dict(VEHICLES[0], createdOn='Fri Nov 03 00:00:00 EDT 2017')] + VEHICLES[1:]))
+            (root/'emissions.csv.zip').write_bytes(zipped('emissions.csv', list(EMISSIONS[0]), EMISSIONS))
+            lm = 'Fri, 20 Nov 2026 14:30:38 GMT'
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(importer.main(['--vehicles', str(root/'vehicles.csv.zip'), '--emissions', str(root/'emissions.csv.zip'),
+                                                '--out', str(target), '--last-modified', lm]), 0)
+            with sqlite3.connect(target) as db:
+                meta = json.loads(db.execute("SELECT value FROM metadata WHERE key='source'").fetchone()[0])
+                self.assertEqual((meta['dataset'], meta['schema'], meta['source_last_modified'], meta['emission_rows']), ('fueleconomy', 2, lm, 3))
+                self.assertEqual(meta['columns'], HEADER)
+                self.assertEqual([s['file'] for s in meta['sources']], ['vehicles.csv.zip', 'emissions.csv.zip'])
+                self.assertEqual(meta['sources'][0]['last_modified'], lm)
+                row = dict(zip(meta['columns'], json.loads(db.execute('SELECT row FROM records WHERE id=35922').fetchone()[0])))
+                self.assertEqual((row['model'], row['trany'], row['atvType'], row['createdOn']), ('F150 Pickup 4WD', 'Automatic (S6)', '', 'Fri Nov 03 00:00:00 EDT 2017'))
+                self.assertEqual(db.execute('SELECT count(*) FROM records').fetchone()[0], 2)
+                # both sales-area rows of one test group are kept, in file order, with the CSV's own text
+                self.assertEqual([tuple(r) for r in db.execute('SELECT efid, salesArea, standard FROM emission_rows WHERE id=35922 ORDER BY seq')],
+                                 [('FFMXT02.73DH', '7', 'T3B70'), ('ffmxt02.73dh', '3', 'L3ULEV70')])
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                importer.main(['--vehicles', str(root/'vehicles.csv.zip'), '--out', str(target)])  # --emissions missing
 
     def test_compact_matches_runtime_rule(self):
         self.assertEqual(importer.compact('Mercedes-Benz'), 'MERCEDESBENZ')

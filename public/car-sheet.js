@@ -307,7 +307,8 @@ const CarSheet = (() => {
     const tests = tested.length
       ? `<ul class="placard-tests">${listed}</ul>${more > 0 ? `<p class="sheet-note sheet-print-only">${more} more NHTSA test vehicle${more > 1 ? 's' : ''} with other values: see the live report.</p>` : ''}<p class="sheet-note placard-governs"><span class="sheet-screen-only">${esc(accuracyText(tp.accuracy, [['tire_size', 'tire size'], ['cold_pressure', 'pressures']]))}</span>Your own door placard governs (driver’s door pillar)<span class="sheet-screen-only">; it can differ by trim and tire size</span>.</p>`
       : '';
-    const placard = 'The recommended cold pressures and original tire sizes are printed on the Tire and Loading Information placard, normally on the driver’s door pillar (FMVSS No. 110).';
+    const placard = noDoor(r) ? 'The recommended cold pressures and tire sizes are on the vehicle’s tire information label and in the owner’s manual.'
+      : 'The recommended cold pressures and original tire sizes are printed on the Tire and Loading Information placard, normally on the driver’s door pillar (FMVSS No. 110).';
     const reach = tp && Number.isInteger(tp.max_year_gap) ? tp.max_year_gap : 2;
     const note = tested.length ? `Copy your car’s own values from its Tire and Loading Information placard (driver’s door pillar).`
       : tp && tp.available === true && tp.reason === 'other_powertrain_only' ? `${placard} NHTSA tested this make and model nearby only with a different powertrain (battery-electric or not), so mcp.vin shows no values.`
@@ -320,6 +321,8 @@ const CarSheet = (() => {
   }
 
   const goodMass = v => v && num(v.kg) && num(v.lb);
+  /** Motorcycles, trailers and off-road vehicles: no driver's door pillar to point the owner to. */
+  const noDoor = r => /MOTORCYCLE|TRAILER|OFF ROAD/i.test(((r || {}).vehicle || {}).vehicle_type || '');
   /** The NHTSA test vehicle shown for capacities and weights, or null (report field test_vehicle_specs). */
   function testedSpecs(sp) {
     if (!sp || sp.available !== true || !Array.isArray(sp.vehicles) || !sp.vehicles.length) return null;
@@ -383,7 +386,7 @@ const CarSheet = (() => {
         : sp.reason === 'other_powertrain_only' ? 'NHTSA tested this make and model nearby only with a different powertrain, so its fuel tank, payload and axle ratings are not shown.'
         : sp.reason === 'other_generation_only' ? 'NHTSA tested this make and model nearby only in years Transport Canada lists with a different wheelbase (likely another generation), so its fuel tank, payload and axle ratings are not shown.'
         : `NHTSA has no tested vehicle of this make and model within ${reach} model years in mcp.vin’s index (not tested, or not indexed yet), so no tested fuel tank, payload or axle ratings are shown.`;
-      return `<p class="sheet-note tested-none">${why} They are on the door-pillar label and in the owner’s manual.</p>`;
+      return `<p class="sheet-note tested-none">${why} They are on ${noDoor(r) ? 'the vehicle’s labels' : 'the door-pillar label'} and in the owner’s manual.</p>`;
     }
     const s = v.seating, c = v.curb_weight_as_delivered;
     const rowsOf = s ? [num(s.front) && `${s.front} front`, num(s.rear) && `${s.rear} rear`, num(s.third) && `${s.third} third row`].filter(Boolean) : [];
