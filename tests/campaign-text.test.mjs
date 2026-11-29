@@ -246,6 +246,13 @@ test('campaign text: a list item that does not plainly go on with the list is do
   // AMG C43); a name the reader does not know is doubt (without the make's names, "C350 Coupe")
   assert.equal(aside('18V207000', 'C 300', { make: 'MERCEDES-BENZ', bodies: ['sedan'], labels: MB(2017) })?.basis, 'body');
   assert.equal(aside('18V207000', 'C 300', { make: 'MERCEDES-BENZ', bodies: ['sedan'] }), null);
+  // the VIN's own body elsewhere in the text is doubt unless it belongs to another of the make's names: in 16V363000
+  // every "Sedan" is a C300's, C350's or C63 AMG's ("C300 4-Matic Sedan", "C63 AMG Sedan": NHTSA's AMG C63), so a 2011
+  // E350 sedan is still set aside; a text that says "Gran Coupe" after a word the reader does not know is doubt
+  assert.equal(aside('16V363000', 'E350', { make: 'MERCEDES-BENZ', bodies: ['sedan'], labels: MB(2011) })?.reason,
+    "NHTSA's campaign text names the E350 Coupe and Convertible only");
+  assert.equal(setAsideByText('certain 2022 M440i Convertible and 228i xDrive Gran Coupe vehicles', 'M440I', { make: 'BMW', bodies: ['coupe'], labels: ['M440I', '228I'] }), null);
+  assert.equal(setAsideByText('certain 2022 M440i Convertible and 228i xDrive Coupe vehicles', 'M440I', { make: 'BMW', bodies: ['coupe'], labels: ['M440I', '228I'] })?.basis, 'body');
 });
 
 test('campaign text: a coupe-shaped SUV is never set aside for a coupe campaign (2016 GLE450 Coupe, third review)', () => {
@@ -275,6 +282,17 @@ test('campaign text: a long version counted by text only for its own model years
   // a negated mention does not count
   assert.equal(namesVersion('FCA US LLC is recalling certain 2022 Jeep Grand Cherokee vehicles. Grand Cherokee L vehicles are not affected.', ['GRAND CHEROKEE L'], 2022), null);
   assert.equal(namesVersion('certain 2022 Jeep Grand Cherokee vehicles, excluding the Grand Cherokee L.', ['GRAND CHEROKEE L'], 2022), null);
+  assert.equal(namesVersion('certain 2022 Jeep Grand Cherokee vehicles, but not the 2022 Grand Cherokee L.', ['GRAND CHEROKEE L'], 2022), null);
+  assert.equal(namesVersion('certain 2022 Jeep Grand Cherokee vehicles; this does not include the Grand Cherokee L.', ['GRAND CHEROKEE L'], 2022), null);
+  // a "not" that only narrows the vehicles, or one in the next sentence, negates nothing: 21V797000 ("2021 Jeep Grand
+  // Cherokee L vehicles not equipped with automatic high beams") and 14V152000 ("model year 2015 Yukon and Yukon XL
+  // vehicles equipped with ... (feature code MYC).  The subject vehicles may have a ... line that is not securely seated")
+  assert.equal(namesVersion(TEXT['21V797000'], ['GRAND CHEROKEE L'], 2021)?.reason, "NHTSA's campaign text names the Grand Cherokee L (2021)");
+  assert.equal(namesVersion(TEXT['14V152000'], ['YUKON XL'], 2015)?.reason, "NHTSA's campaign text names the Yukon XL (2015)");
+  // years the text takes out after the name
+  assert.equal(namesVersion('certain 2021-2023 Jeep Grand Cherokee L vehicles, except 2022 models.', ['GRAND CHEROKEE L'], 2022), null);
+  assert.equal(namesVersion('certain 2021-2023 Jeep Grand Cherokee L vehicles, except 2022 models.', ['GRAND CHEROKEE L'], 2023)?.reason,
+    "NHTSA's campaign text names the Grand Cherokee L (2021, 2023)");
   // "Wagoneer L" inside "Grand Wagoneer L" is the Grand Wagoneer L's
   assert.equal(namesVersion('FCA US LLC is recalling certain 2023 Jeep Wagoneer and Grand Wagoneer L vehicles.', ['WAGONEER L'], 2023), null);
   assert.equal(namesVersion('FCA US LLC is recalling certain 2023 Jeep Wagoneer L and Grand Wagoneer L vehicles.', ['WAGONEER L'], 2023)?.named, 'Wagoneer L');
