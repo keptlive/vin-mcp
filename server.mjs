@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { validateVin, normalizeVin } from './lib/validate.mjs';
-import { decodeVin as nhtsaDecode, batchDecode, getSafetyRatings } from './lib/nhtsa.mjs';
+import { decodeVin as nhtsaDecode, batchDecode } from './lib/nhtsa.mjs';
 import { getFuelEconomy } from './lib/epa.mjs';
 import { PHOTOS_DIR, PHOTOS_URL } from './lib/test-photos.mjs';
 import { vinCache } from './lib/cache.mjs';
@@ -20,11 +20,12 @@ import { rateBenchmarks } from './lib/rate-benchmarks.mjs';
 import { scenario } from './lib/scenario.mjs';
 import { communications } from './lib/communications.mjs';
 import { capabilities } from './lib/capabilities.mjs';
-import { market } from './lib/market.mjs';
-import { fullReport, baseReport, restReport, compareVehicles, modelYearRecalls, modelYearComplaints, vinRecallStatusFor, vinPhotos } from './lib/reports.mjs';
+import { market, marketForVehicle } from './lib/market.mjs';
+import { fullReport, baseReport, restReport, compareVehicles, modelYearRecalls, modelYearComplaints, modelYearRatings, sourceNamesFor, vinRecallStatusFor, vinPhotos } from './lib/reports.mjs';
 import { normalizeTransmission, applyOwnerDetails } from './lib/transmission-choice.mjs';
 import { validateOwnerDetails, parseOwnerDetails, serializeOwnerDetails, OwnerDetailsError } from './lib/owner-details.mjs';
 import { renderVinPage, renderUnknownVinPage } from './lib/vin-page.mjs';
+import { warmSourceNames } from './lib/source-names.mjs';
 import { validateCorrection, insertCorrection, listCorrections, CorrectionError, THANKS } from './lib/placard-corrections.mjs';
 import { validateDecodeCorrection, insertDecodeCorrection, listDecodeCorrections, DecodeCorrectionError, DECODE_THANKS } from './lib/decode-corrections.mjs';
 import { readFile } from 'node:fs/promises';
@@ -437,6 +438,21 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
     res.status(500).json({ error: 'Internal server error' });
   }
 
+  // Price tab: with a valid VIN, the server's own decode (the cached report's, else the local vPIC decode, never NHTSA's
+  // live API: a VIN typed into the Price tab is not sent to NHTSA) goes to marketForVehicle, so the price service gets
+  // vPIC's Series too; without one, the browser's year/make/model as before.
+  async function marketRequest(body = {}) {
+    const vin = normalizeVin(String(body.vin || ''));
+    if (vin && validateVin(vin).valid) {
+      const report = vinCache.get(vin);
+      const decoded = report?.vehicle ? { vehicle: report.vehicle, raw: report.raw_nhtsa || {} } : await nhtsaDecode(vin, { localOnly: true }).catch(() => null);
+      if (decoded?.vehicle?.year && decoded.vehicle.make && decoded.vehicle.model) {
+        return marketForVehicle({ ...decoded, vin }, { zip: body.zip, miles: body.miles });
+      }
+    }
+    return market(body);
+  }
+
   const researchHandler=fn=>async(req,res)=>{
     try {const result=await fn(req);res.status(result?.available===false?(result.reason==='dataset_not_indexed'?503:502):200).json(result);}
     catch(err){res.status(err instanceof InputError?400:500).json({error:err instanceof InputError?err.message:'Research request failed'});}
@@ -455,7 +471,7 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
   app.post('/api/research/scenario',rateGuard(30),researchHandler(req=>scenario(req.body)));
   app.post('/api/research/compare',rateGuard(5),researchHandler(req=>compareVehicles(req.body?.vins)));
   // Local asking prices and cars for sale. POST so the ZIP code and mileage stay out of every request log.
-  app.post('/api/market',rateGuard(30),researchHandler(req=>market(req.body)));
+  app.post('/api/market',rateGuard(30),researchHandler(req=>marketRequest(req.body)));
 
   // "Doesn't match your door placard?" (car sheet): stored for review only; never shown, never applied.
   app.post('/api/placard-corrections', rateGuard(5), async (req, res) => {
@@ -513,7 +529,7 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
       const decoded = await nhtsaDecode(normalizeVin(req.params.vin));
       if (!decoded) return res.status(400).json({ error: 'Could not decode VIN' });
       const { make, model, year } = decoded.vehicle;
-      res.json(await modelYearRecalls(make, model, year) || { count: 0, recalls: [] });
+      res.json(await modelYearRecalls(make, model, year, sourceNamesFor(req.params.vin, decoded).recalls) || { count: 0, recalls: [] });
     } catch (err) { safeError(res, err); }
   });
 
@@ -522,7 +538,7 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
       const decoded = await nhtsaDecode(normalizeVin(req.params.vin));
       if (!decoded) return res.status(400).json({ error: 'Could not decode VIN' });
       const { make, model, year } = decoded.vehicle;
-      res.json(await modelYearComplaints(make, model, year)); // joins a report's running request
+      res.json(await modelYearComplaints(make, model, year, sourceNamesFor(req.params.vin, decoded).complaints)); // joins a report's running request
     } catch (err) { safeError(res, err); }
   });
 
@@ -531,7 +547,8 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
       const decoded = await nhtsaDecode(normalizeVin(req.params.vin));
       if (!decoded) return res.status(400).json({ error: 'Could not decode VIN' });
       const { make, model, year } = decoded.vehicle;
-      res.json(await getSafetyRatings(make, model, year) || { rated: false });
+      const names = sourceNamesFor(req.params.vin, decoded);
+      res.json(await modelYearRatings(make, model, year, names.ratings, names.facts) || { rated: false });
     } catch (err) { safeError(res, err); }
   });
 
@@ -916,6 +933,10 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
   });
 
   app.listen(port, () => {
+    // Model-name lists (vPIC's make/model list, the NHTSA name lists) are read before the first visitor's report, and
+    // again within a minute after a monthly refresh replaced a file (lib/source-names.mjs warmSourceNames).
+    setImmediate(() => warmSourceNames());
+    setInterval(() => warmSourceNames(), 60_000).unref();
     console.error(`VIN MCP Server (HTTP) v${VERSION} listening on port ${port}`);
     console.error(`  Frontend: http://localhost:${port}`);
     console.error(`  API: http://localhost:${port}/api/vin/{vin}`);

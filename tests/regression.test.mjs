@@ -248,6 +248,34 @@ test('frontend shows related-label campaigns apart, as may or may not apply, wit
   assert.doesNotMatch(els.get('#recall-count').className,/green/);assert.match(els.get('#recalls-body').innerHTML,/never filed a recall under this model name/);
 });
 
+// Review round 4 (finding 7): a part that could not be checked (a general or related name, vPIC's model list, a
+// possible name) never shows a plain zero or a green state anywhere on the page.
+test('frontend: a count with a part not checked is never a plain or green zero, and a count is "at least"',()=>{
+  const {els,run}=frontend();
+  const ok={available:true,count:0,models:[]};
+  const general={specific:{names:['PROMASTER 2500'],count:0},general:{names:['PROMASTER'],count:null}};
+  run(`renderRecalls({recalls:${JSON.stringify({available:true,count:0,recalls:[],incomplete:true,count_by_name:general,related_campaigns_found:false,related_models:ok})}})`);
+  assert.equal(els.get('#recall-count').textContent,'?');assert.doesNotMatch(els.get('#recall-count').className,/green/);
+  assert.match(els.get('#recalls-body').innerHTML,/could not be checked/);
+  run(`renderRecalls({recalls:${JSON.stringify({available:true,count:2,recalls:[{campaign_number:'24V001000'},{campaign_number:'24V002000'}],incomplete:true,count_by_name:general,related_campaigns_found:false,related_models:ok})}})`);
+  assert.equal(els.get('#recall-count').textContent,'2+');
+  // a possible name not checked: unknown
+  run(`renderRecalls({recalls:${JSON.stringify({available:true,count:null,exact_count:0,recalls:[],incomplete:true,count_note:'The campaigns under KICKS could not be checked, so the count is unknown.',related_campaigns_found:false,related_models:ok})}})`);
+  assert.equal(els.get('#recall-count').textContent,'?');assert.match(els.get('#recalls-body').innerHTML,/could not be checked, so the count is unknown/);
+  // vPIC's model list not read: the note says what was not checked
+  const unchecked={match:'exact',decoded_model:'Elantra',source_names:['ELANTRA'],rule:'decoded_name',unchecked:['vpic_models'],note:"vPIC's model list for the make could not be read, so NHTSA names that may belong to another model of the make could not be checked: they are not used or counted."};
+  run(`renderComplaints({complaints:${JSON.stringify({available:true,count:0,complaints:[],incomplete:true,name_resolution:unchecked})}})`);
+  assert.equal(els.get('#complaint-count').textContent,'?');assert.doesNotMatch(els.get('#complaint-count').className,/green/);
+  assert.match(els.get('#complaints-body').innerHTML,/model list for the make could not be read/);
+  run(`renderComplaints({complaints:${JSON.stringify({available:true,count:3,complaints:[{odi_number:1},{odi_number:2},{odi_number:3}],summary:{},incomplete:true})}})`);
+  assert.equal(els.get('#complaint-count').textContent,'3+');
+  // the hero badge: never "No model-year campaigns found" in green
+  run(`renderHero(${JSON.stringify({vin:'1FTEX1EP4FFD06976',vehicle:{year:2015,make:'FORD',model:'F-150'},recalls:{available:true,count:0,recalls:[],incomplete:true,related_campaigns_found:false,related_models:ok}})})`);
+  assert.doesNotMatch(els.get('#hero-badges').innerHTML,/No model-year campaigns found/);assert.match(els.get('#hero-badges').innerHTML,/not fully checked/);
+  run(`renderHero(${JSON.stringify({vin:'1FTEX1EP4FFD06976',vehicle:{year:2015,make:'FORD',model:'F-150'},recalls:{available:true,count:4,recalls:[],incomplete:true}})})`);
+  assert.match(els.get('#hero-badges').innerHTML,/4\+ model-year recall campaigns/);
+});
+
 test('editing VIN input invalidates a pending decode and prevents stale results',async()=>{
   const {ctx,els,run}=frontend();let resolve;
   ctx.fetch=()=>new Promise(r=>resolve=r);

@@ -1,0 +1,29 @@
+{
+  "about": "Reviewed groups of names under which data sources file the same vehicle, used by lib/model-names.mjs only where no rule applies (a renamed model, not a model plus a series, cab, drive, powertrain, body or door count). Each group: the make, the names (any spelling; vPIC's, NHTSA's or EPA's), the model years it holds for, and the sources it is used for (recalls, complaints, ratings, epa). Every name in a group is the same vehicle for those years; data found under another name of the group is shown as exact with a one-line note naming the source's name.",
+  "aliases": [
+    {
+      "make": "TOYOTA",
+      "names": ["Supra", "GR Supra"],
+      "years": [2020, 2030],
+      "sources": ["recalls", "complaints", "ratings", "epa"],
+      "reason": "Toyota sells the fifth-generation Supra (2020 on) as the GR Supra; vPIC decodes it as model Supra.",
+      "evidence": "Checked 2026-11-28 in the local copies: EPA vehicles.csv lists only \"GR Supra\" for 2020-2026; NHTSA recalls file it as SUPRA (2020-2023) and GR SUPRA (2023); 5-Star ratings as SUPRA (2020-2026) and GR SUPRA (2025). Dealer listings of 2026 Supras (VINs WZ1DB0G...) say \"GR Supra\"."
+    },
+    {
+      "make": "TOYOTA",
+      "names": ["RAV4 Prime (PHEV)", "RAV4 Prime", "RAV4 Plug-In Hybrid", "RAV4 PHEV"],
+      "years": [2021, 2030],
+      "sources": ["recalls", "complaints", "ratings"],
+      "reason": "The plug-in hybrid RAV4 was sold as the RAV4 Prime and renamed RAV4 Plug-in Hybrid for 2025; vPIC decodes it as RAV4 Prime (PHEV), NHTSA files it under each name in turn.",
+      "evidence": "Checked 2026-11-28 in the local copies: complaints RAV4 PRIME 2021-2024 and RAV4 PLUG-IN HYBRID 2025-2026; 5-Star ratings RAV4 PRIME 2021-2024, RAV4 PHEV 2025, RAV4 PLUG-IN HYBRID 2026-2027. NHTSA complaints whose VINs share a sampled plug-in RAV4's VIN pattern are filed under RAV4 PLUG-IN HYBRID."
+    },
+    {
+      "make": "VOLKSWAGEN",
+      "names": ["Golf GTI", "GTI"],
+      "years": [1985, 2030],
+      "sources": ["recalls", "complaints", "ratings", "epa"],
+      "reason": "The GTI is the Golf GTI; vPIC decodes it as Golf GTI in some model years and GTI in others, and each source uses one of the two.",
+      "evidence": "Checked 2026-11-28 in the local copies: EPA lists \"GTI\" through 2026 and \"Golf GTI\" for 2027; NHTSA recalls and complaints file it as GTI; 5-Star ratings as GTI (2007-2014) and GOLF GTI (2015-2027). vPIC has both model names for Volkswagen."
+    }
+  ]
+}

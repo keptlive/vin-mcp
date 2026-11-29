@@ -44,6 +44,10 @@ const Market = (() => {
       else if (code === 'thin') out.push(`Only ${d.comparables} comparable ${d.comparables === 1 ? 'car' : 'cars'}: treat as a rough guide.`);
       else if (code === 'no_mileage_adjustment') out.push('Too few cars to adjust for mileage.');
       else if (code === 'similar_models') out.push(`Includes similar model names${d.models_used?.length ? ': ' + d.models_used.slice(0, 4).join(', ') : ''}.`);
+      else if (code === 'other_series') out.push('Few cars of this exact series for sale: other series of the model included.');
+      else if (code === 'same_weight_series') out.push('Few cars of this exact series for sale: the same weight series under other series names included.');
+      else if (code === 'wider_years') out.push(`Few cars of this series for sale: ${d.year - 2}–${d.year + 2} included.`);
+      else if (code === 'few_same_series') out.push('Only cars of the same weight series are compared, and there are few: treat as a rough guide.');
     }
     return out;
   }
@@ -179,9 +183,15 @@ const Market = (() => {
   function panelHtml(d, st, zip) {
     if (st.loading && !d) return `<div class="market-skeleton" aria-busy="true"><span></span><span></span><span></span></div><p class="market-basis">Finding cars like this one…</p>`;
     if (!d || d.ok === false) {
-      const none = d?.reason === 'no_comparables';
+      const none = d?.reason === 'no_comparables', series = d?.reason === 'series_unknown';
+      if (series) {
+        // A pickup or van listed in several weight series (1500, 2500 ...) whose own the VIN decode does not give.
+        return `${thisCarHtml(d || {})}<div class="market-empty"><h3>Price depends on the weight series</h3>
+        <p>Dealers list this model in several weight series${d.series_used?.length ? ` (${esc(d.series_used.slice(0, 4).join(', '))})` : ''}, and the VIN decode does not say which one this is, so no price is shown rather than a mix.</p></div>`;
+      }
+      const thisSeries = none && (d.notes || []).includes('series_not_listed');
       return `${thisCarHtml(d || {})}<div class="market-empty"><h3>${none ? 'No comparable cars for sale' : 'Prices are unavailable right now'}</h3>
-        <p>${none ? 'Our index of dealer websites has no cars like this one at the moment.' : 'The price service did not answer. The rest of the report is unaffected.'}</p>
+        <p>${thisSeries ? 'Our index of dealer websites has no cars of this weight series at the moment; other series are not used for its price.' : none ? 'Our index of dealer websites has no cars like this one at the moment.' : 'The price service did not answer. The rest of the report is unaffected.'}</p>
         ${none ? '' : '<button type="button" class="secondary market-retry">Try again</button>'}</div>`;
     }
     const notes = noteTexts(d);

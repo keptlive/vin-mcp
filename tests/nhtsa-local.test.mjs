@@ -9,7 +9,9 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { getRecalls, getComplaints, getSafetyRatings, getRelatedModelRecalls } from '../lib/nhtsa.mjs';
-import { closeNhtsaLocal, localDataFallbackReason, STALE_DAYS } from '../lib/nhtsa-local.mjs';
+import { closeNhtsaLocal, localDataFallbackReason, localComplaintModels, localRatingModels, STALE_DAYS } from '../lib/nhtsa-local.mjs';
+import { nhtsaSourceNames } from '../lib/source-names.mjs';
+import { mergeComplaintAnswers, withGeneralComplaints, withSiblingComplaints } from '../lib/reports.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 let dir, files;
@@ -40,6 +42,14 @@ with zipfile.ZipFile(d / 'post.zip', 'w') as z:
         rcl('13', '24V763000', 'HONDA', 'CR-V HYBRID', '2024', 'ENGINE', rcdate='20241015'),
         rcl('14', '24V744000', 'HONDA', 'CR-V HYBRID', '2024', 'STEERING', dnd='Yes'),
         rcl('15', '24E001000', 'HONDA', 'CR-V', '2024', 'EQUIPMENT', rtype='E', rcdate='20240101'),
+        rcl('16', '23V100000', 'HONDA', 'CR-V', '2023', 'SERVICE BRAKES', rcdate='20230301'),
+        rcl('17', '24V900000', 'CHEVROLET', 'EQUINOX EV', '2024', 'ELECTRICAL SYSTEM'),
+        rcl('18', '24V901000', 'CHEVROLET', 'EQUINOX', '2024', 'ENGINE'),
+        rcl('19', '23V500000', 'FORD', 'F-150 LIGHTNING BEV', '2023', 'ELECTRICAL SYSTEM'),
+        rcl('20', '23V501000', 'FORD', 'F-150', '2023', 'ENGINE'),
+        rcl('21', '24V600000', 'NISSAN', 'ARIYA', '2024', 'STEERING'),
+        rcl('22', '23V700000', 'MERCEDES-BENZ', 'EQS 580 4MATIC', '2023', 'ELECTRICAL SYSTEM'),
+        rcl('23', '23V701000', 'MERCEDES-BENZ', 'EQS 580', '2023', 'STEERING'),
     ]) + '\r\n')
 cc = load('cc', 'harvest-nhtsa-recall-campaigns.py')
 cs = cc.open_state(d / 'campaigns.db')
@@ -56,6 +66,8 @@ with zipfile.ZipFile(d / 'cmpl.zip', 'w') as z:
         cmpl(2, 11000001, 'HONDA', 'CR-V', '2024', 'ENGINE', 'BRAKES SQUEAL.', '20240110'),
         cmpl(3, 11000003, 'HONDA', 'CR-V', '2024', 'AIR BAGS', 'AIR BAG LIGHT.', '20240110', faildate='', crash='Y'),
         cmpl(4, 11000002, 'HONDA', 'CR-V', '2024', 'STEERING:COLUMN', 'HEAVY STEERING.', '20240301'),
+        cmpl(5, 11000005, 'CHEVROLET', 'EQUINOX EV', '2024', 'ELECTRICAL SYSTEM', 'NO CHARGE.', '20240301'),
+        cmpl(6, 11000006, 'CHEVROLET', 'EQUINOX', '2024', 'ENGINE', 'OIL LEAK.', '20240301'),
     ]) + '\r\n')
 load('c', 'import-nhtsa-complaints.py').build(d / 'cmpl.zip', d / 'nhtsa-complaints.db', 'Thu, 26 Nov 2026 10:13:32 GMT')
 h = load('h', 'harvest-nhtsa-ratings.py')
@@ -191,6 +203,30 @@ test('complaints, live first (NHTSA_COMPLAINTS_FIRST=live): the live list while 
   assert.deepEqual([neither.available, neither.data_source.source], [false, 'nhtsa_api']);
 });
 
+test('complaints are counted by rows, as the NHTSA file and API count them; across names only a row given twice is dropped (review round 6)', async () => {
+  // As NHTSA's file and API give complaint 506191 (1995 GMC Sierra): one row per problem it lists, each counted, as
+  // NHTSA's own API counts them (GMC SIERRA 1995: 319 rows, the API's count).
+  const row = (odi, components, summary, extra = {}) => ({ odiNumber: odi, components, summary, dateComplaintFiled: '07/15/1996', dateOfIncident: '07/08/1996',
+    crash: false, fire: false, numberOfInjuries: 0, numberOfDeaths: 0, ...extra });
+  const rows = [row(506191, 'STEERING', 'POWER STEERING FAILED.'), row(506191, 'VEHICLE SPEED CONTROL', 'ACCELERATOR PEDAL STICKS.', { crash: true, numberOfInjuries: 1 }),
+    row(506191, 'SEATS', 'PASSENGER SEAT LOOSE.', { numberOfInjuries: 1 }), row(700001, 'ENGINE', 'STALLS.'), row(700002, 'ENGINE', 'STALLS AGAIN.', { fire: true })];
+  const r = await getComplaints('GMC', 'SIERRA', 1995, { file: join(dir, 'absent.db'), fetch: async () => json({ count: 5, results: rows }), now: NOW, first: 'live' });
+  assert.deepEqual([r.count, r.complaints.map(c => c.odi_number), r.complaints.some(c => 'problems' in c)], [5, [506191, 506191, 506191, 700001, 700002], false]);
+  assert.deepEqual(r.summary, { crashes: 1, fires: 1, injuries: 2, deaths: 0 });   // per row, as main and NHTSA
+  // a second name (SIERRA 1500): a row it shares with SIERRA word for word is that row once; a row of the same
+  // complaint number with another problem, and any other row, are added
+  const other = await getComplaints('GMC', 'SIERRA 1500', 1995, { file: join(dir, 'absent.db'), now: NOW, first: 'live', fetch: async () => json({ count: 3, results: [
+    row(700001, 'ENGINE', 'STALLS.'), row(506191, 'ELECTRICAL SYSTEM', 'DASH LIGHTS OUT.'), row(800001, 'BRAKES', 'PEDAL TO FLOOR.')] }) });
+  const both = mergeComplaintAnswers([r, other], ['SIERRA', 'SIERRA 1500']);
+  assert.deepEqual([both.count, both.complaints.filter(c => c.odi_number === 506191).length, both.summary.injuries], [7, 4, 2]);
+  // the same rule for the general name added to the specific one, and for a battery-electric vehicle's plain name
+  const spec = { ...other, complaints: other.complaints.map(c => ({ ...c })) };
+  const g = withGeneralComplaints(spec, ['SIERRA 1500'], ['SIERRA'], [r]);
+  assert.deepEqual([g.count, g.count_by_name.specific.count, g.count_by_name.general.count], [7, 3, 4]);
+  const sib = withSiblingComplaints(other, ['SIERRA'], [r]);
+  assert.deepEqual([sib.count, sib.related_models.count, sib.related_models.models[0].count], [3, 4, 4]);
+});
+
 test('the refresh can check a new file through the site code: lookups take another file; known answers fail closed', async () => {
   const { communications } = await import('../lib/communications.mjs');
   const { investigations } = await import('../lib/investigations.mjs');
@@ -206,4 +242,57 @@ test('the refresh can check a new file through the site code: lookups take anoth
     assert.ok(r.checks.length > 0 || r.error, name);
   }
   assert.equal(runChecks('nope', absent).ok, false);
+});
+
+test('the names each local copy lists for a make and year, and a VIN resolved among them (lib/source-names.mjs)', () => {
+  assert.deepEqual(localComplaintModels('honda', 2024, { file: files.complaints }).models, ['CR-V']);
+  assert.deepEqual(localComplaintModels('HONDA', 1999, { file: files.complaints }).models, []);
+  assert.deepEqual(localRatingModels('HONDA', 2024, { file: files.ratings }).models, ['CR-V', 'PILOT']);
+  // vPIC's model lists of the fixture's makes (one list for all: only membership is read); null below: not available
+  const VPIC = ['CR-V', 'CR-V Hybrid', 'CR-V Sport', 'Pilot', 'Equinox', 'Equinox EV', 'F-150', 'Ariya Hatchback', 'EQS-Class Sedan', 'Kona', 'Kona Electric', 'Ioniq 5'];
+  const opts = { recalls: { file: files.recalls }, complaints: { file: files.complaints }, ratings: { file: files.ratings }, now: NOW, makeModels: VPIC };
+  const hybrid = { vehicle: { year: 2024, make: 'HONDA', model: 'CR-V', body_class: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)' },
+    engine: { fuel_type: 'Gasoline', ev_type: 'Strong HEV (Hybrid Electric Vehicle)' }, transmission: {}, dimensions: {}, raw: {} };
+  const n = nhtsaSourceNames(hybrid, opts);
+  assert.deepEqual([n.recalls.match, n.recalls.names, n.recalls.general, n.recalls.rule], ['exact', ['CR-V HYBRID'], ['CR-V'], 'model_powertrain']);
+  assert.deepEqual([n.complaints.match, n.complaints.rule], ['exact', 'decoded_name']);   // the complaints list has no hybrid name
+  assert.deepEqual(n.ratings.names, ['CR-V']);
+  // a year with nothing listed: the name from the years either side, said as such
+  const y25 = nhtsaSourceNames({ ...hybrid, vehicle: { ...hybrid.vehicle, year: 2025 } }, opts);
+  assert.deepEqual([y25.recalls.names, y25.recalls.nearby_years], [['CR-V HYBRID'], true]);
+  assert.match(y25.recalls.note, /in the model years either side .*nothing is listed under that name for 2025/);
+  // a longer vPIC name NHTSA has never used for the make, whose left-out word is no qualifier the decode states
+  // (SPORT, like the reviewer's LIMITED and PLAY): another vehicle may share the shorter name, so "one of these",
+  // never counted (count unknown, not zero); for recalls and complaints; never for ratings
+  const sport = nhtsaSourceNames({ ...hybrid, vehicle: { ...hybrid.vehicle, model: 'CR-V Sport' }, engine: { fuel_type: 'Gasoline' } }, opts);
+  assert.deepEqual([sport.recalls.match, sport.recalls.names, sport.recalls.general, sport.recalls.general_only, sport.recalls.rule, sport.recalls.unknown],
+    ['candidates', ['CR-V'], [], undefined, 'shorter_name', ['name']]);
+  assert.match(sport.recalls.note, /never used the name CR-V Sport for this make\. It may file this vehicle under CR-V, a name other vehicles share \(SPORT is not a version the VIN decode states\), so those are not counted\./);
+  assert.deepEqual([sport.complaints.match, sport.complaints.names, sport.complaints.general_only], ['candidates', ['CR-V'], undefined]);
+  assert.equal(sport.ratings.general_only, undefined);
+  // a shorter name that leaves out only a qualifier the decode states (HYBRID of a "CR-V Hybrid") is the same model with
+  // all its versions, even where the source uses the longer name in other years
+  const h23 = nhtsaSourceNames({ ...hybrid, vehicle: { ...hybrid.vehicle, year: 2023, model: 'CR-V Hybrid' } }, opts);
+  assert.deepEqual([h23.recalls.match, h23.recalls.general_only, h23.recalls.general], ['none', true, ['CR-V']]);
+  assert.match(h23.recalls.note, /lists nothing under the name CR-V Hybrid for 2023: it files the model under CR-V/);
+  // a battery-electric VIN (the decode's fuel type and electrification) filed under its own name that year: the plain
+  // name is the combustion model sharing the nameplate, a sibling (related), not the general name
+  const bev = (make, model, year, body, vtype) => ({ vehicle: { year, make, model, body_class: body, vehicle_type: vtype },
+    engine: { fuel_type: 'Electric', ev_type: 'BEV (Battery Electric Vehicle)' }, transmission: {}, dimensions: {}, raw: {} });
+  const eqx = nhtsaSourceNames(bev('CHEVROLET', 'Equinox', 2024, 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', 'MULTIPURPOSE PASSENGER VEHICLE (MPV)'), opts);
+  assert.deepEqual([eqx.recalls.names, eqx.recalls.general, eqx.recalls.siblings], [['EQUINOX EV'], [], ['EQUINOX']]);
+  assert.deepEqual([eqx.complaints.names, eqx.complaints.general, eqx.complaints.siblings], [['EQUINOX EV'], [], ['EQUINOX']]);
+  const lightning = nhtsaSourceNames(bev('FORD', 'F-150', 2023, 'Pickup', 'TRUCK'), opts);
+  assert.deepEqual([lightning.recalls.names, lightning.recalls.general, lightning.recalls.siblings], [['F-150 LIGHTNING BEV'], [], ['F-150']]);
+  // an electric-only line named apart by drive, not by powertrain, keeps its plain name as general (EQS 580 is an EV too)
+  const eqs = nhtsaSourceNames({ ...bev('MERCEDES-BENZ', 'EQS-Class Sedan', 2023, 'Sedan/Saloon', 'PASSENGER CAR'),
+    transmission: { drive_type: 'AWD/All-Wheel Drive' }, vehicle: { year: 2023, make: 'MERCEDES-BENZ', model: 'EQS-Class Sedan', trim: 'EQS 580 4MATIC', body_class: 'Sedan/Saloon', vehicle_type: 'PASSENGER CAR' } }, opts);
+  assert.deepEqual([eqs.recalls.names, eqs.recalls.general, eqs.recalls.siblings], [['EQS 580 4MATIC'], ['EQS 580'], undefined]);
+  // a hybrid keeps the plain name as its general name (above: CR-V HYBRID + CR-V); an electric vehicle whose source has
+  // only the plain name keeps it as the general name alone
+  const ariya = nhtsaSourceNames(bev('NISSAN', 'Ariya Hatchback', 2024, 'Hatchback/Liftback/Notchback', 'MULTIPURPOSE PASSENGER VEHICLE (MPV)'), opts);
+  assert.deepEqual([ariya.recalls.match, ariya.recalls.general_only, ariya.recalls.general, ariya.recalls.siblings], ['none', true, ['ARIYA'], undefined]);
+  // no local copy: no resolution, the lookups keep the decoded name
+  const off = nhtsaSourceNames(hybrid, { recalls: { file: join(dir, 'absent.db') }, complaints: { file: join(dir, 'absent.db') }, ratings: { file: join(dir, 'absent.db') }, now: NOW });
+  assert.deepEqual([off.recalls, off.complaints, off.ratings], [null, null, null]);
 });

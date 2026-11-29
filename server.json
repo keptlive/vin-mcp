@@ -3,7 +3,7 @@
   "name": "io.github.keptlive/vin-mcp",
   "title": "VIN MCP",
   "description": "Free VIN decoder: NHTSA specs, recalls, complaints, safety ratings, EPA fuel economy. No API key.",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "websiteUrl": "https://mcp.vin",
   "repository": {
     "url": "https://github.com/keptlive/vin-mcp",

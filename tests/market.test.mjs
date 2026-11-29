@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {market, marketQuery} from '../lib/market.mjs';
+import {market, marketQuery, marketForVehicle} from '../lib/market.mjs';
 import {InputError} from '../lib/research.mjs';
 
 const answer = {ok: true, as_of: '2026-11-18', year: 2021, make: 'Honda', model: 'CR-V', zip: '10520', notes: [], mode: 'used',
@@ -142,4 +142,38 @@ test('Tires tab: figures come from the closest NHTSA test vehicle, with the matc
     assert.match(T.noneHtml({vehicle: {vehicle_type: type}}), /No tire values from an NHTSA test vehicle for this vehicle\. The sizes and pressures are on its tire information label and in the owner’s manual\./);
     assert.doesNotMatch(T.noneHtml({vehicle: {vehicle_type: type}}), /door/);
   }
+});
+
+test('marketForVehicle: one entry for a decoded vehicle; sends vPIC\'s Series so the service can match the same series', async () => {
+  let asked;
+  const fetchImpl = async url => { asked = url; return {ok: true, json: async () => ({...answer, match: 'vin_decoded', series: '1500'})}; };
+  // 1GCUYAEF2LZ114448 (a dealer listing) as decoded: vPIC model "Silverado", Series "1500" (dealers list it as "Silverado 1500")
+  const decoded = {vin: '1GCUYAEF2LZ114448', vehicle: {year: 2020, make: 'CHEVROLET', model: 'Silverado', trim: 'Work Truck'},
+    raw: {Series: '1500', Series2: '', Trim: 'Work Truck', BodyCabType: 'Crew/Super Crew/Crew Max'}};
+  const r = await marketForVehicle(decoded, {zip: '10520', miles: 41000}, {base: 'http://price.test', fetchImpl});
+  assert.equal(r.match, 'vin_decoded');
+  // work=0 or 1 whenever the server decoded the VIN: the price service tells this caller from the website before this
+  // change, which sends no flag (and no series) and never gets decoded listings of several weight series
+  assert.equal(asked, 'http://price.test/market?year=2020&make=CHEVROLET&model=Silverado&trim=Work+Truck&vin=1GCUYAEF2LZ114448&zip=10520&miles=41000&series=1500&work=0');
+  // a pickup or van by its decode: work=1, so the price service never prices it with another weight series
+  await marketForVehicle({...decoded, vehicle: {...decoded.vehicle, body_class: 'Pickup', vehicle_type: 'TRUCK'}}, {}, {base: 'http://price.test', fetchImpl});
+  assert.match(asked, /&series=1500&work=1$/);
+  await marketForVehicle({vehicle: {year: 2024, make: 'CHEVROLET', model: 'Suburban', body_class: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', vehicle_type: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)'}, raw: {Series: '1500'}}, {}, {base: 'http://price.test', fetchImpl});
+  assert.match(asked, /&series=1500&work=0$/);
+  await marketForVehicle({vehicle: {year: 2026, make: 'TOYOTA', model: 'Supra'}}, {}, {base: 'http://price.test', fetchImpl});
+  assert.equal(asked, 'http://price.test/market?year=2026&make=TOYOTA&model=Supra&work=0');
+  // the browser's fields alone (no VIN the server could decode): no flag, as before
+  await market({year: 2026, make: 'TOYOTA', model: 'Supra'}, {base: 'http://price.test', fetchImpl});
+  assert.equal(asked, 'http://price.test/market?year=2026&make=TOYOTA&model=Supra');
+  await assert.rejects(marketForVehicle(decoded, {zip: '1052'}, {base: 'http://price.test', fetchImpl}), InputError);
+  assert.deepEqual(await marketForVehicle(decoded, {}, {base: 'off', fetchImpl}), {ok: false, reason: 'unavailable'});
+});
+
+test('price notes: other_series is said in words; unknown codes say nothing', () => {
+  const src = readFileSync(new URL('../public/market.js', import.meta.url), 'utf8');
+  assert.match(src, /code === 'other_series'\) out\.push\('Few cars of this exact series for sale: other series of the model included\.'\)/);
+  // weight series (review round 4): every new code is said in words, and series_unknown is no price rather than a mix
+  for (const code of ['same_weight_series', 'wider_years', 'few_same_series']) assert.match(src, new RegExp(`code === '${code}'\\) out\\.push\\(`), code);
+  assert.match(src, /d\?\.reason === 'series_unknown'/);
+  assert.match(src, /no price is shown rather than a mix/);
 });

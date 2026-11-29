@@ -106,6 +106,19 @@ test('comparison: a range of EPA configurations is shown as a range; the transmi
  assert.match(row,/22-25 MPG \(range of EPA configurations\)<\/td>/);
 });
 
+test('the comparison says a zero with campaigns set aside is this version\'s only (review round 6)',async()=>{
+ // JN1CV6APXBM502056 (a dealer listing): 2011 Infiniti G37 sedan, 0 counted, 11V538000 set aside (it names the G37 Coupe only)
+ const reports=[{vin:'JN1CV6APXBM502056',vehicle:{year:2011,make:'INFINITI',model:'G37'},recalls:{available:true,count:0,recalls:[],set_aside:{count:1,recalls:[]}}},
+  {vin:'1HGCM82633A004352',vehicle:{year:2003,make:'HONDA',model:'Accord'},recalls:{available:true,count:0,recalls:[]}}];
+ const w=workspace({compare:async()=>({note:'n',results:reports.map(report=>({vin:report.vin,report}))}),__window:{print(){}}});
+ for(const s of w.sections)s.hidden=s.id!=='compare';
+ w.get('#vins').value=reports.map(r=>r.vin).join(' ');
+ await w.get('#compare-form').onsubmit({preventDefault(){},submitter:w.get('#compare-form button')});
+ const row=w.get('#compare-result').innerHTML.split('</tr>').find(r=>/Model-year recall campaigns/.test(r));
+ assert.match(row,/0 for this version \(1 for other versions, not counted\)/);
+ assert.match(row,/<td>0<\/td>/);
+});
+
 for(const evidence of ['communications','investigations'])test('a late '+evidence+' response cannot replace a newer evidence search',async()=>{
  const a=deferred(),b=deferred();let calls=0;
  const next=()=>++calls===1?a.promise:b.promise;
@@ -185,6 +198,15 @@ test('late catalog success and failure leave the newer request and its result in
 test('printing a different workspace section remains available without a cost calculation',()=>{
  const w=workspace();for(const s of w.sections)s.hidden=s.id!=='coverage';
  w.get('#print-view').onclick();assert.equal(w.printCalls(),1);assert.match(w.get('#print-meta').textContent,/coverage/);
+});
+
+test('comparison: a recall count that could not be checked in full is "N+", "one of these" is not a number, never a plain zero',async()=>{
+ const vins=['1N4AL3APXFN868842','KM8K53AG0MU098173','5XXGR4A60FG353263','1HGCM82633A004352'];
+ const recalls=[{available:true,count:4,incomplete:true},{available:true,count:0,incomplete:true},{available:true,count:null,candidates:[{nhtsa_model:'A',count:2}]},{available:true,count:3}];
+ const w=workspace({compare:async()=>({note:'Fixture scope.',results:vins.map((vin,i)=>({report:{vehicle:{make:'Nissan'},recalls:recalls[i],recall_status:{vin,available:false,maker:null,nhtsa_lookup_url:'https://www.nhtsa.gov/recalls?vin='+vin,open_count:null,completed_count:null,recalls:[]}}}))})});
+ for(const s of w.sections)s.hidden=s.id!=='compare';w.get('#vins').value=vins.join('\n');
+ await w.get('#compare-form').onsubmit({preventDefault(){},submitter:{disabled:false}});
+ assert.match(w.get('#compare-result').innerHTML,/<th scope="row">Model-year recall campaigns<\/th><td>4\+<\/td><td>Not fully checked<\/td><td>Depends on the version<\/td><td>3<\/td>/);
 });
 
 test('comparison: no VIN recall status, a "not checked" row and links to each maker and NHTSA; printable',async()=>{

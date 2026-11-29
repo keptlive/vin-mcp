@@ -50,6 +50,18 @@ test('an exact-name zero is not stated bare when related NHTSA names carry campa
   assert.match(plain, /0 recall campaigns and 60 NHTSA complaints for this model year\./);
 });
 
+test('a zero with campaigns set aside says none counted for this version and how many NHTSA files for others (review round 6)', () => {
+  // JN1CV6APXBM502056 (a dealer listing): 2011 Infiniti G37 sedan; 11V538000 is filed under G37 but names the G37 Coupe only
+  const setAside = {count: 1, recalls: [{campaign_number: '11V538000', nhtsa_model: 'G37', text_check: {result: 'set_aside', basis: 'body', reason: "NHTSA's campaign text names the G37 Coupe only"}}]};
+  const recalls = {available: true, count: 0, recalls: [], set_aside: setAside, related_campaigns_found: false, related_models: {available: true, count: 0, models: []}};
+  const fact = Object.fromEntries(vinFacts({...report, recalls}).facts)['Recall campaigns for this model year'];
+  assert.equal(fact, 'None counted for this version; NHTSA files 1 campaign under this name whose text names only other versions, listed in the full report and not counted');
+  assert.doesNotMatch(fact, /never filed/);
+  const html = renderVinPage(template, {...report, recalls});
+  assert.doesNotMatch(html, /0 recall campaigns/);
+  assert.doesNotMatch(html, /NHTSA has never filed a campaign under this name/);
+});
+
 test('values from upstream are escaped', () => {
   const html = renderVinPage(template, {...report, vehicle: {...report.vehicle, trim: '<script>alert(1)</script>"'}});
   assert.equal(html.includes('<script>alert(1)'), false);
@@ -75,4 +87,19 @@ test('the REST report carries the 25 most recent complaints unless all are asked
   const few = {...report, complaints: {...report.complaints, complaints: report.complaints.complaints.slice(0, 5)}};
   assert.equal(restReport(few), few);
   assert.equal(report.complaints.complaints.length, 60);
+});
+
+test('a count with a part not checked (incomplete) is "at least", never a bare zero, in the summary and the description', () => {
+  const partly = {available: true, count: 0, recalls: [], incomplete: true, related_campaigns_found: false, related_models: {available: true, count: 0, models: []}};
+  const facts = Object.fromEntries(vinFacts({...report, recalls: partly, complaints: {available: true, count: 0, complaints: [], incomplete: true}}).facts);
+  assert.equal(facts['Recall campaigns for this model year'], 'None found under the names checked; part of the lookup could not be checked');
+  assert.equal(facts['NHTSA complaints for this model year'], 'None found under the names checked; part of the lookup could not be checked');
+  const some = Object.fromEntries(vinFacts({...report, recalls: {...partly, count: 3}}).facts);
+  assert.equal(some['Recall campaigns for this model year'], 'At least 3; part of the lookup could not be checked');
+  const unknown = Object.fromEntries(vinFacts({...report, recalls: {...partly, count: null}}).facts);
+  assert.equal(unknown['Recall campaigns for this model year'], 'Unknown; part of the lookup could not be checked');
+  const html = renderVinPage(template, {...report, recalls: {...partly, count: 3}, complaints: {...report.complaints, incomplete: true}});
+  assert.match(html, /At least 3 recall campaigns and at least 60 NHTSA complaints for this model year\./);
+  const none = renderVinPage(template, {...report, recalls: partly, complaints: {available: true, count: 0, complaints: [], incomplete: true}});
+  assert.doesNotMatch(none, /0 recall campaigns|0 NHTSA complaints/);
 });
