@@ -417,6 +417,71 @@ test('scan: a shorter name without the body or duty word is the other vehicle wh
   assert.deepEqual([only.general, only.general_only], [['COOPER'], true]);
 });
 
+// MINI, with NHTSA's own name lists for the make and year (local copies, 2026-11-29) and vPIC's MINI models of the year.
+const MINI_MODELS_2013 = ['Hardtop', 'Cooper Coupe', 'Countryman', 'Clubman', 'Cooper Convertible', 'Cooper Roadster', 'Paceman'];
+// WMWZF3C54DT490832 and WMWZG3C55DT575983 (dealer listings), as decoded: 2013 MINI Clubman, Series Cooper and Cooper S.
+const CLUBMAN_2013 = { year: 2013, make: 'MINI', model: 'Clubman', body: 'Hatchback/Liftback/Notchback', doors: 3, vtype: 'PASSENGER CAR',
+  Series: 'Cooper', Series2: 'Shooting Brake Body Style' };
+test('MINI: the plain model name (CLUBMAN, COUNTRYMAN) is the family of the names with series words before it, counted with them', async () => {
+  const { resolveSourceList } = await import('../lib/source-names.mjs');
+  const now = new Date('2026-11-27T00:00:00Z');
+  const list = names => ({ available: true, info: { file_date: '2026-11-26T05:00:00Z' }, names });
+  const cmp13 = ['CLUBMAN', 'COOPER', 'COOPER CLUBMAN', 'COOPER COUNTRYMAN', 'COOPER COUPE', 'COOPER ROADSTER', 'COOPER S', 'JCW', 'PACEMAN'];
+  // 2013: 3 complaints under COOPER CLUBMAN, 13 under CLUBMAN (from Cooper, Cooper S and JCW Clubman VINs alike)
+  for (const Series of ['Cooper', 'Cooper S']) {
+    const r = resolveSourceList('complaints', facts({ ...CLUBMAN_2013, Series }, MINI_MODELS_2013), list(cmp13), now, () => [], true);
+    assert.deepEqual([r.match, r.names, r.general, r.siblings], ['exact', ['COOPER CLUBMAN'], ['CLUBMAN'], undefined], Series);
+  }
+  const cmp12 = ['CLUBMAN', 'COOPER', 'COOPER COUNTRYMAN', 'COOPER COUPE', 'COOPER ROADSTER', 'COOPER S', 'COOPER S CLUBMAN', 'COOPER S CONVERTIBLE', 'COOPER S COUNTRYMAN', 'JCW'];
+  const s12 = resolveSourceList('complaints', facts({ ...CLUBMAN_2013, year: 2012, Series: 'Cooper S' }, MINI_MODELS_2013), list(cmp12), now, () => [], true);
+  assert.deepEqual([s12.names, s12.general], [['COOPER S CLUBMAN'], ['CLUBMAN']]);
+  // 2025 Countryman, Series JCW ALL4: JCW COUNTRYMAN ALL4 and the plain COUNTRYMAN of every version
+  const countryman = { year: 2025, make: 'MINI', model: 'Countryman', body: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', doors: 4,
+    vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)', Series: 'JCW ALL4' };
+  const rec25 = ['COOPER', 'COOPER CONVERTIBLE', 'COOPER S', 'COUNTRYMAN', 'COUNTRYMAN S ALL4', 'COUNTRYMAN SE ALL4', 'JCW COUNTRYMAN ALL4'];
+  const c25 = resolveSourceList('recalls', facts(countryman, ['Countryman', 'Hardtop', 'Cooper Convertible']), list(rec25), now, () => [], true);
+  assert.deepEqual([c25.names, c25.general], [['JCW COUNTRYMAN ALL4'], ['COUNTRYMAN']]);
+  // unchanged: the 2005 Cooper S Convertible counts COOPER S CONVERTIBLE only; COOPER (the hatch's name) stays related
+  const conv05 = { year: 2005, make: 'MINI', model: 'Cooper Convertible', body: 'Convertible/Cabriolet', doors: 2, vtype: 'PASSENGER CAR', Series: 'Cooper S' };
+  const c05 = resolveSourceList('complaints', facts(conv05, ['Cooper', 'Cooper Convertible']), list(['COOPER', 'COOPER CONVERTIBLE', 'COOPER S', 'COOPER S CONVERTIBLE']), now, () => [], true);
+  assert.deepEqual([c05.names, c05.general, c05.siblings], [['COOPER S CONVERTIBLE'], [], ['COOPER']]);
+  // the rule needs the make and vPIC's model name itself
+  const f13 = facts(CLUBMAN_2013, MINI_MODELS_2013);
+  assert.deepEqual(familyGeneral(f13, ['JCW CLUBMAN'], ['CLUBMAN', 'COUNTRYMAN', 'PACEMAN']), ['CLUBMAN']);
+  const jeep = facts({ year: 2020, make: 'JEEP', model: 'Cherokee', body: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)' }, ['Cherokee', 'Grand Cherokee']);
+  assert.deepEqual(familyGeneral(jeep, ['GRAND CHEROKEE'], ['CHEROKEE']), []);       // other makes: words before a model make another vehicle
+});
+
+test('MINI ratings: a name with another model\'s word rates that model (COOPER ROADSTER is not a Cooper Convertible); CONVERTIBLE from 2017', async () => {
+  const { resolveSourceList } = await import('../lib/source-names.mjs');
+  const now = new Date('2026-11-27T00:00:00Z');
+  const list = names => ({ available: true, info: { file_date: '2026-11-26T05:00:00Z' }, names });
+  const rate = (d, models, names, near = []) => resolveSourceList('ratings', facts(d, models), list(names), now, () => near, true);
+  const conv = { make: 'MINI', model: 'Cooper Convertible', body: 'Convertible/Cabriolet', doors: 2, vtype: 'PASSENGER CAR', drive: 'FWD/Front-Wheel Drive' };
+  // WMWZN3C53FT266750 (a dealer listing): 2015 Cooper Convertible, Series Cooper
+  const rat15 = ['COOPER', 'COOPER CONVERTIBLE', 'COOPER COUNTRYMAN', 'COOPER HARDTOP', 'COOPER PACEMAN', 'COOPER ROADSTER', 'COOPER S', 'COOPER S COUNTRYMAN',
+    'COOPER S COUNTRYMAN ALL4', 'COOPER S HARDTOP', 'COOPER S PACEMAN', 'COOPER S PACEMAN ALL4', 'COOPER S ROADSTER', 'JCW', 'JCW COUNTRYMAN', 'JCW PACEMAN', 'JCW ROADSTER'];
+  const models15 = ['Hardtop', 'Cooper Convertible', 'Cooper Roadster', 'Cooper Coupe', 'Countryman', 'Paceman'];
+  assert.deepEqual(rate({ ...conv, year: 2015, Series: 'Cooper' }, models15, rat15).names, ['COOPER CONVERTIBLE']);
+  // WMWZN3C56ET266482 (a dealer listing): 2014 Cooper Convertible; NHTSA rated no Cooper Convertible for 2014, only the Roadster
+  const rat14 = ['COOPER CLUBMAN', 'COOPER COUNTRYMAN', 'COOPER COUPE', 'COOPER HARDTOP', 'COOPER PACEMAN', 'COOPER ROADSTER', 'COOPER S CLUBMAN', 'COOPER S CONVERTIBLE',
+    'COOPER S COUNTRYMAN', 'COOPER S COUNTRYMAN ALL4', 'COOPER S COUPE', 'COOPER S HARDTOP', 'COOPER S PACEMAN', 'COOPER S PACEMAN ALL4', 'COOPER S ROADSTER',
+    'JCW CLUBMAN', 'JCW CONVERTIBLE', 'JCW COUNTRYMAN ALL4', 'JCW COUPE', 'JCW PACEMAN', 'JCW ROADSTER'];
+  const r14 = rate({ ...conv, year: 2014, Series: 'Cooper' }, models15, rat14, ['COOPER ROADSTER', 'COOPER S ROADSTER']);
+  assert.deepEqual([r14.match, r14.names], ['none', []]);
+  // WMWSY3C50CT144710 (a dealer listing): 2012 Cooper Roadster, Series Cooper S, rated as COOPER S ROADSTER only
+  const rat12 = ['COOPER CLUBMAN', 'COOPER CONVERTIBLE', 'COOPER COUNTRYMAN', 'COOPER HARDTOP', 'COOPER ROADSTER', 'COOPER S CLUBMAN', 'COOPER S CONVERTIBLE', 'COOPER S COUNTRYMAN',
+    'COOPER S COUNTRYMAN ALL4', 'COOPER S HARDTOP', 'COOPER S ROADSTER', 'JCW CLUBMAN', 'JCW CONVERTIBLE', 'JCW COUPE', 'JCW HARDTOP', 'JCW ROADSTER'];
+  const roadster = { year: 2012, make: 'MINI', model: 'Cooper Roadster', body: 'Convertible/Cabriolet', doors: 2, vtype: 'PASSENGER CAR', Series: 'Cooper S' };
+  assert.deepEqual(rate(roadster, ['Cooper Convertible', 'Clubman', 'Hardtop', 'Countryman', 'Cooper Coupe', 'Cooper Roadster'], rat12).names, ['COOPER S ROADSTER']);
+  // WMWWG5C34H3C68617 (a dealer listing): 2017 Cooper Convertible, rated as CONVERTIBLE (reviewed alias, ratings only, 2017 on)
+  const c17 = { ...conv, year: 2017, Series: 'Cooper' };
+  const r17 = rate(c17, ['Countryman', 'Cooper Convertible', 'Hardtop', 'Paceman', 'Clubman'], ['CLUBMAN', 'CLUBMAN ALL4', 'CONVERTIBLE', 'HARDTOP']);
+  assert.deepEqual([r17.match, r17.names, r17.rule], ['exact', ['CONVERTIBLE'], 'alias']);
+  assert.deepEqual(aliasesFor(facts(c17), 'recalls'), []);
+  assert.deepEqual(aliasesFor(facts({ ...c17, year: 2016 }), 'ratings'), []);
+});
+
 test('general_only never counts the plain nameplate of a vPIC electric model name that other powertrains share', async () => {
   const { resolveSourceList } = await import('../lib/source-names.mjs');
   const now = new Date('2026-11-27T00:00:00Z');
