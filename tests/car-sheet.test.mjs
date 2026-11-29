@@ -247,6 +247,19 @@ test('owner’s manual links go only to the maker’s official library', () => {
   assert.match(sheet.html(base()).body, /<a href="https:\/\/www\.chevrolet\.com\/support\/vehicle\/manuals-guides" target="_blank" rel="noopener">Chevrolet owner’s manuals<\/a>/);
 });
 
+test('a count with a part not checked (incomplete) is "at least" on the sheet, never a bare zero', () => {
+  const {sheet} = load();
+  const partly = {available: true, count: 0, recalls: [], incomplete: true, related_campaigns_found: false, related_models: {available: true, count: 0, models: []}};
+  let out = text(sheet.html({...base(), recalls: partly, complaints: {available: true, count: 0, complaints: [], incomplete: true}}).body);
+  assert.match(out, /Model-year recall campaigns None found under the names checked; part of the lookup could not be checked/);
+  assert.match(out, /Owner complaints to NHTSA None found under the names checked; part of the lookup could not be checked/);
+  out = text(sheet.html({...base(), recalls: {...partly, count: 4}, complaints: {...base().complaints, incomplete: true}}).body);
+  assert.match(out, /Model-year recall campaigns At least 4 for the 2017 Chevrolet Bolt EV \(part of the lookup could not be checked\)/);
+  assert.match(out, /Owner complaints to NHTSA At least 47 for this model year \(part of the lookup could not be checked\)/);
+  out = text(sheet.html({...base(), recalls: {...partly, count: null}}).body);
+  assert.match(out, /Model-year recall campaigns Unknown \(part of the lookup could not be checked\)/);
+});
+
 test('VIN recall repairs: not checked by mcp.vin, links to the maker and NHTSA; model-year campaigns are not repair status', () => {
   const {sheet} = load();
   const out = text(sheet.html(base()).body);

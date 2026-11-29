@@ -35,6 +35,7 @@ function stub() {
       const rows = (CAMPAIGNS[model] || []).map(([n, d]) => ({ NHTSACampaignNumber: n, Component: 'X', ReportReceivedDate: d, Summary: 's', Make: 'M', Model: model }));
       return Response.json({ Count: rows.length, results: rows });
     }
+    if (u.pathname.endsWith('/complaintsByVehicle') && model === 'BROKEN') return new Response('down', { status: 503 });
     if (u.pathname.endsWith('/complaintsByVehicle')) {
       const rows = Array.from({ length: COMPLAINTS[model] || 0 }, (_, i) => ({ odiNumber: `${model}-${i}`, components: 'ENGINE', summary: 's', dateComplaintFiled: '01/02/2024', crash: false, fire: false, numberOfInjuries: 0, numberOfDeaths: 0 }));
       return Response.json({ count: rows.length, results: rows });
@@ -168,5 +169,34 @@ test('a battery-electric vehicle\'s plain nameplate (EQUINOX for an EQUINOX EV) 
     assert.deepEqual([c.count, c.complaints.length, c.count_by_name], [4, 4, undefined]);
     assert.deepEqual(c.related_models, { available: true, count: 30, models: [{ nhtsa_model: 'EQUINOX', match: 'plain_name', count: 30 }] });
     assert.match(c.count_note, /30 more complaints for this make and year under EQUINOX, the plain model name shared with other versions \(related_models\)\. They may or may not apply/);
+  } finally { s.restore(); }
+});
+
+test('"one of these" with a possible name that could not be checked: unknown and incomplete, never the decoded name\'s zero', async () => {
+  const s = stub();
+  try {
+    // 3N1CP5BV0SL499583-like: NHTSA never used the decoded name; the shorter name is one possibility (shorter_name candidates)
+    const names = { match: 'candidates', names: ['BROKEN'], general: [], rule: 'shorter_name', rules: [], basis: [], unknown: ['name'],
+      note: "NHTSA's recall data has never used the name Kicks Play for this make. It may file this vehicle under BROKEN, a name other vehicles share (PLAY is not a version the VIN decode states), so those are not counted.", decoded_model: 'Kicks Play' };
+    const r = await modelYearRecalls('NISSAN', 'Kicks Play', 2025, names);
+    assert.deepEqual([r.count, r.exact_count, r.incomplete, r.candidates], [null, 0, true, undefined]);
+    assert.match(r.count_note, /could not be checked, so the count is unknown\./);
+    const c = await modelYearComplaints('NISSAN', 'Kicks Play', 2025, { ...names, note: names.note.replace('recall', 'complaint') });
+    assert.deepEqual([c.count, c.exact_count, c.incomplete], [null, 0, true]);
+    assert.match(c.count_note, /The complaints under BROKEN could not be checked, so the count is unknown\./);
+  } finally { s.restore(); }
+});
+
+test('a general complaint lookup that fails is incomplete, with the split saying so; every complaint carries name_class', async () => {
+  const s = stub();
+  try {
+    const names = { match: 'exact', names: ['SUBURBAN 1500'], general: ['BROKEN'], rule: 'model_series', rules: ['model_series'], basis: ['1500 (the VIN\'s series)'], unknown: [],
+      note: 'Filed as SUBURBAN 1500 by NHTSA\'s complaint data: 1500 (the VIN\'s series).', decoded_model: 'Suburban' };
+    const c = await modelYearComplaints('CHEVROLET', 'Suburban', 2020, names);
+    assert.deepEqual([c.count, c.incomplete, c.count_by_name.general], [3, true, { names: ['BROKEN'], count: null }]);
+    assert.match(c.count_note, /3 complaints filed under SUBURBAN 1500; those under BROKEN \(all versions\) could not be checked, so the count may be incomplete\./);
+    assert.ok(c.complaints.every(x => x.name_class === 'specific'));
+    const plain = await modelYearComplaints('JEEP', 'Wrangler', 2021);
+    assert.ok(plain.complaints.length === 40 && plain.complaints.every(x => x.name_class === 'specific'), 'name_class is set without a resolution too');
   } finally { s.restore(); }
 });

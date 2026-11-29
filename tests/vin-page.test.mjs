@@ -76,3 +76,18 @@ test('the REST report carries the 25 most recent complaints unless all are asked
   assert.equal(restReport(few), few);
   assert.equal(report.complaints.complaints.length, 60);
 });
+
+test('a count with a part not checked (incomplete) is "at least", never a bare zero, in the summary and the description', () => {
+  const partly = {available: true, count: 0, recalls: [], incomplete: true, related_campaigns_found: false, related_models: {available: true, count: 0, models: []}};
+  const facts = Object.fromEntries(vinFacts({...report, recalls: partly, complaints: {available: true, count: 0, complaints: [], incomplete: true}}).facts);
+  assert.equal(facts['Recall campaigns for this model year'], 'None found under the names checked; part of the lookup could not be checked');
+  assert.equal(facts['NHTSA complaints for this model year'], 'None found under the names checked; part of the lookup could not be checked');
+  const some = Object.fromEntries(vinFacts({...report, recalls: {...partly, count: 3}}).facts);
+  assert.equal(some['Recall campaigns for this model year'], 'At least 3; part of the lookup could not be checked');
+  const unknown = Object.fromEntries(vinFacts({...report, recalls: {...partly, count: null}}).facts);
+  assert.equal(unknown['Recall campaigns for this model year'], 'Unknown; part of the lookup could not be checked');
+  const html = renderVinPage(template, {...report, recalls: {...partly, count: 3}, complaints: {...report.complaints, incomplete: true}});
+  assert.match(html, /At least 3 recall campaigns and at least 60 NHTSA complaints for this model year\./);
+  const none = renderVinPage(template, {...report, recalls: partly, complaints: {available: true, count: 0, complaints: [], incomplete: true}});
+  assert.doesNotMatch(none, /0 recall campaigns|0 NHTSA complaints/);
+});

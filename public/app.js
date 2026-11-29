@@ -177,13 +177,18 @@ function renderHero(r) {
   if (v.vehicle_type) badges.push(`<span class="badge badge-neutral">${esc(v.vehicle_type)}</span>`);
 
   const recallCount = r.recalls?.count || 0;
+  // `incomplete`: a part of the count could not be checked (a general or related name, vPIC's model list): never a
+  // plain zero or a green state, and a count is "at least".
+  const recallsIncomplete = r.recalls?.incomplete === true;
   if (recallCount > 0) {
-    badges.push(`<span class="badge badge-red">${recallCount} model-year recall campaign${recallCount > 1 ? 's' : ''}</span>`);
+    badges.push(`<span class="badge badge-red">${recallCount}${recallsIncomplete ? '+' : ''} model-year recall campaign${recallCount > 1 || recallsIncomplete ? 's' : ''}</span>`);
   } else if (r.recalls?.count === null && r.recalls?.candidates) {
     // The VIN does not say which version it is: the count is unknown, not zero (lib/reports.mjs withCandidateRecalls).
     badges.push(`<span class="badge badge-neutral">Recall campaigns depend on the version</span>`);
   } else if (r.recalls?.available === false) {
     badges.push(`<span class="badge badge-neutral">Recall lookup unavailable</span>`);
+  } else if (r.recalls?.count === null || recallsIncomplete) {
+    badges.push(`<span class="badge badge-neutral">Recall campaigns not fully checked</span>`);
   } else if (r.recalls?.related_campaigns_found === true) {
     // Zero under the exact model name is not "no campaigns" when NHTSA files them under a related name.
     badges.push(`<span class="badge badge-neutral">Campaigns under related model names</span>`);
@@ -464,7 +469,14 @@ function renderCampaigns(r, check = '') {
     return;
   }
   const related = relatedCampaignsHTML(rec);
-  const nameNote = splitNoteHTML(rec) + nameNoteHTML(rec);
+  const nameNote = splitNoteHTML(rec) + nameNoteHTML(rec) + incompleteNoteHTML(rec);
+  if (rec?.count === null && !rec?.candidates) {
+    // Unknown (a possible name could not be checked): never zero.
+    badge.textContent = '?';
+    badge.className = 'count-badge';
+    $('#recalls-body').innerHTML = `<p class="empty-state">${esc(rec.count_note || 'The campaign count is unknown.')}</p>` + check + related;
+    return;
+  }
   if (rec?.count === null && rec?.candidates) {
     badge.textContent = '?';
     badge.className = 'count-badge';
@@ -475,17 +487,21 @@ function renderCampaigns(r, check = '') {
   }
   if (count === 0) {
     const nameUnused = rec?.related_models?.decoded_name_in_recall_data === false;
-    badge.textContent = '0';
-    // Green only when related model names were checked, carry nothing more, and NHTSA uses this model name.
-    badge.className = rec?.related_campaigns_found === true || rec?.related_campaigns_found === null || nameUnused ? 'count-badge' : 'count-badge count-green';
-    $('#recalls-body').innerHTML = (rec?.related_campaigns_found === true
+    const incomplete = rec?.incomplete === true;
+    // Not checked in full: '?' and no green. Green only when related model names were checked, carry nothing more,
+    // and NHTSA uses this model name.
+    badge.textContent = incomplete ? '?' : '0';
+    badge.className = incomplete || rec?.related_campaigns_found === true || rec?.related_campaigns_found === null || nameUnused ? 'count-badge' : 'count-badge count-green';
+    $('#recalls-body').innerHTML = (incomplete
+      ? '<div class="empty-state">No campaigns were found under the names that could be checked; part of the lookup could not be checked, so the count may be incomplete. Check your VIN at NHTSA for unrepaired recalls.</div>'
+      : rec?.related_campaigns_found === true
       ? '<div class="empty-state">No campaigns are filed under this exact make, model and year. NHTSA lists campaigns under related model names below. Check your VIN at NHTSA for unrepaired recalls.</div>'
       : nameUnused ? '<div class="empty-state">No campaigns are filed under this exact make, model and year. NHTSA has never filed a recall under this model name, so campaigns for this vehicle may be listed under another name. Check your VIN at NHTSA for unrepaired recalls.</div>'
       : '<div class="empty-state">No campaigns found for this make, model and year. Check your VIN at NHTSA for unrepaired recalls.</div>') + nameNote + check + related;
     return;
   }
 
-  badge.textContent = count;
+  badge.textContent = rec?.incomplete ? `${count}+` : count;
   badge.className = 'count-badge count-red';
 
   const MAX_SHOW = 5;
@@ -527,10 +543,18 @@ function splitNoteHTML(block) {
   return `<p class="empty-state name-note">${s.count ? `${esc(s.count)} under ${esc(s.names.join(', '))} · ` : ''}${esc(g.count)} under ${esc(g.names.join(', '))} (all versions)</p>`;
 }
 
-// One line when a source files this vehicle under another name than vPIC's (lib/model-names.mjs): "Filed as SILVERADO 1500 ...".
+// One line when a source files this vehicle under another name than vPIC's (lib/model-names.mjs): "Filed as SILVERADO 1500 ...",
+// when it files it only under the model's general name, or when vPIC's model list could not be read (`unchecked`).
 function nameNoteHTML(block) {
   const n = block?.name_resolution;
-  return n && n.match === 'exact' && n.note ? `<p class="empty-state name-note">${esc(n.note)}</p>` : '';
+  return n && n.note && (n.match === 'exact' || n.match === 'general_only' || n.unchecked?.length) ? `<p class="empty-state name-note">${esc(n.note)}</p>` : '';
+}
+
+// One line when part of a count could not be checked (lib/reports.mjs `incomplete`) and no other line says so.
+function incompleteNoteHTML(block) {
+  if (block?.incomplete !== true) return '';
+  const said = block.count_by_name?.general?.count === null || block.name_resolution?.unchecked?.length || block.related_campaigns_found === null;
+  return said ? '' : '<p class="empty-state name-note">Part of this lookup could not be checked, so the count may be incomplete.</p>';
 }
 
 // Campaigns NHTSA files under other model names (CR-V HYBRID for a CR-V, F150 for F-150).
@@ -590,7 +614,14 @@ function renderComplaints(r) {
   // Complaints under the plain name of an electric version's nameplate (EQUINOX for an EQUINOX EV): not counted.
   const plain = c?.related_models?.available && c.related_models.count > 0
     ? `<p class="empty-state name-note">Not counted: ${c.related_models.models.map(m => `${esc(m.count)} under ${esc(m.nhtsa_model)}`).join(', ')} (other versions; may or may not apply)</p>` : '';
-  const nameNote = splitNoteHTML(c) + nameNoteHTML(c) + plain;
+  const nameNote = splitNoteHTML(c) + nameNoteHTML(c) + plain + incompleteNoteHTML(c);
+  if (c?.count === null && !c?.candidates) {
+    // Unknown (a possible name could not be checked): never zero.
+    badge.textContent = '?';
+    badge.className = 'count-badge';
+    $('#complaints-body').innerHTML = `<p class="empty-state">${esc(c.count_note || 'The complaint count is unknown.')}</p>`;
+    return;
+  }
   if (c?.count === null && c?.candidates) {
     // The VIN does not say which version it is: each name's count, never zero.
     badge.textContent = '?';
@@ -600,13 +631,15 @@ function renderComplaints(r) {
     return;
   }
   if (count === 0) {
-    badge.textContent = '0';
-    badge.className = 'count-badge count-green';
-    $('#complaints-body').innerHTML = '<div class="empty-state">No complaints found</div>' + nameNote;
+    // Not checked in full: '?' and no green.
+    const incomplete = c?.incomplete === true;
+    badge.textContent = incomplete ? '?' : '0';
+    badge.className = incomplete ? 'count-badge' : 'count-badge count-green';
+    $('#complaints-body').innerHTML = (incomplete ? '<div class="empty-state">No complaints were found under the names that could be checked; the count may be incomplete.</div>' : '<div class="empty-state">No complaints found</div>') + nameNote;
     return;
   }
 
-  badge.textContent = count;
+  badge.textContent = c?.incomplete ? `${count}+` : count;
   badge.className = count > 10 ? 'count-badge count-red' : 'count-badge count-orange';
 
   const summary = c.summary || {};

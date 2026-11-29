@@ -25,6 +25,7 @@ import { fullReport, baseReport, restReport, compareVehicles, modelYearRecalls, 
 import { normalizeTransmission, applyOwnerDetails } from './lib/transmission-choice.mjs';
 import { validateOwnerDetails, parseOwnerDetails, serializeOwnerDetails, OwnerDetailsError } from './lib/owner-details.mjs';
 import { renderVinPage, renderUnknownVinPage } from './lib/vin-page.mjs';
+import { warmSourceNames } from './lib/source-names.mjs';
 import { validateCorrection, insertCorrection, listCorrections, CorrectionError, THANKS } from './lib/placard-corrections.mjs';
 import { validateDecodeCorrection, insertDecodeCorrection, listDecodeCorrections, DecodeCorrectionError, DECODE_THANKS } from './lib/decode-corrections.mjs';
 import { readFile } from 'node:fs/promises';
@@ -437,13 +438,14 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
     res.status(500).json({ error: 'Internal server error' });
   }
 
-  // Price tab: with a valid VIN, the server's own decode (the cached report's, else a fresh decode) goes to
-  // marketForVehicle, so the price service gets vPIC's Series too; without one, the browser's year/make/model as before.
+  // Price tab: with a valid VIN, the server's own decode (the cached report's, else the local vPIC decode, never NHTSA's
+  // live API: a VIN typed into the Price tab is not sent to NHTSA) goes to marketForVehicle, so the price service gets
+  // vPIC's Series too; without one, the browser's year/make/model as before.
   async function marketRequest(body = {}) {
     const vin = normalizeVin(String(body.vin || ''));
     if (vin && validateVin(vin).valid) {
       const report = vinCache.get(vin);
-      const decoded = report?.vehicle ? { vehicle: report.vehicle, raw: report.raw_nhtsa || {} } : await nhtsaDecode(vin).catch(() => null);
+      const decoded = report?.vehicle ? { vehicle: report.vehicle, raw: report.raw_nhtsa || {} } : await nhtsaDecode(vin, { localOnly: true }).catch(() => null);
       if (decoded?.vehicle?.year && decoded.vehicle.make && decoded.vehicle.model) {
         return marketForVehicle({ ...decoded, vin }, { zip: body.zip, miles: body.miles });
       }
@@ -931,6 +933,10 @@ button{padding:.75rem 2rem;border:none;border-radius:10px;font-size:1rem;font-we
   });
 
   app.listen(port, () => {
+    // Model-name lists (vPIC's make/model list, the NHTSA name lists) are read before the first visitor's report, and
+    // again within a minute after a monthly refresh replaced a file (lib/source-names.mjs warmSourceNames).
+    setImmediate(() => warmSourceNames());
+    setInterval(() => warmSourceNames(), 60_000).unref();
     console.error(`VIN MCP Server (HTTP) v${VERSION} listening on port ${port}`);
     console.error(`  Frontend: http://localhost:${port}`);
     console.error(`  API: http://localhost:${port}/api/vin/{vin}`);

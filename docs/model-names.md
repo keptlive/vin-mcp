@@ -19,18 +19,24 @@ classified by a small vocabulary that mirrors vPIC's own value names and judged 
 | Dimension | Source words | VIN field |
 | --- | --- | --- |
 | cab | REGULAR CAB, SUPERCAB, QUAD CAB, DOUBLE CAB, CREW CAB, SUPER CREW, CREWMAX, MEGA CAB; rating codes PU/RC, PU/EC, PU/CC | BodyCabType, else a cab named in Series2, Series or Trim (two that disagree: unknown) |
+| length | L, EL, XL, MAX, ESV, LWB, EXT | the model or trim ("Navigator L", "Expedition MAX") |
 | drive | 2WD, 4X2, 4WD, 4X4, AWD, FWD, RWD, 4MATIC, XDRIVE, QUATTRO, 4MOTION | DriveType, else one drive word in the series or trim ("GLE450 4MATIC") |
 | powertrain | HYBRID, HEV, PLUG-IN HYBRID, PHEV, 4XE, ENERGI, EV, BEV, ELECTRIC, GAS, DIESEL | fuel type and ElectrificationLevel; a gasoline decode that says nothing about electrification may still be a hybrid (unknown), never an EV |
-| body, doors | SEDAN, COUPE, CONVERTIBLE, HATCHBACK, WAGON, SUV; 2-DOOR, 4DR | BodyClass, Doors |
+| body, doors | SEDAN, COUPE, CONVERTIBLE, HATCHBACK, WAGON, SUV, CHASSIS CAB, CUTAWAY; 2-DOOR, 4DR | BodyClass, Doors |
 | weight series, duty | 1500, 2500, 3500 (all vehicles); 150, 250, 350 (trucks and vans only: on a car "GLE 350" is a model number); HD, SD | a weight number or ton rating in the model, series or trim; GVWR class (light up to class 2G, heavy from class 3) |
 | generation | CLASSIC (Ram 1500 Classic) | assembly plant: Warren built the Classic, Sterling Heights the new truck (as lib/fueleconomy-match.mjs) |
 | other words | anything else ("300" in C 300, "TRX", "POLICE INTERCEPTOR") | pinned only when the VIN's series or trim says that word |
 
 Names and VIN text are compared as tokens split where letters meet digits, except vocabulary words: "GLE350" and
-"GLE 350" line up, "4MATIC" stays one word. A part of a VIN word of two or more letters pins alone (GM's "2SS" is an
-SS); a single character or a number pins only with the word's other parts around it: trim "Carrera 4S" pins "911
-CARRERA 4S", not "911 CARRERA S" or "911 CARRERA 4"; "M40i" is not the "X4 M"; "350h" is "NX 350H", not "NX 350";
-"C350e" still pins "C 350 E".
+"GLE 350" line up, "4MATIC" stays one word, and a trailing "+" stays on its number ("EQS 450+" is not "EQS 450"). A
+part of a VIN word of two or more letters pins alone (GM's "2SS" is an SS); a single character or a number pins only
+with the word's other parts around it: trim "Carrera 4S" pins "911 CARRERA 4S", not "911 CARRERA S" or "911 CARRERA
+4"; "M40i" is not the "X4 M"; "350h" is "NX 350H", not "NX 350"; "C350e" still pins "C 350 E". A model number matches
+only as whole words of the VIN's text: trim "G550" is NHTSA's G550, not the AMG G55.
+
+A value mcp.vin's decode checks filled in (the drive of a 2023 EQS 450+, which vPIC leaves empty, from NHTSA's test
+cars or EPA's configurations) may pin a word, but the note never calls it the VIN's own: "4MATIC (the drive mcp.vin's
+decode checks give from NHTSA's test cars or EPA's configurations, not from this VIN)".
 
 vPIC gives a trim the VIN does not pin as a list of the possible trims ("Carrera S / Carrera 4S", "LX, LXS",
 "SX; X-Line SX"). Each trim of the list is resolved on its own: when all give the same names, those stand; when they
@@ -46,17 +52,33 @@ Per source (NHTSA recalls, complaints, 5-Star ratings; EPA for renamed models; t
 - **general**: the vehicle's family name, which recalls and complaints count together with the specific names (see
   below); ratings never do (they are per version). Either a plain name passed over for a more specific one (SILVERADO
   beside SILVERADO 1500, RAV4 beside RAV4 HYBRID, GLC 300 beside GLC 300 4MATIC), or a source name that is the decoded
-  name without a qualifier the decode states (PROMASTER for a Promaster 2500, CR-V for a "CR-V Hybrid"). Guards: it must
-  be the leading words of a specific name; it must not be shorter than vPIC's own model name for the vehicle (COROLLA is
-  not the family of a COROLLA CROSS); with the specific name's next word it must not start another vPIC model of the
-  make and year by a word the vocabulary does not know; a sibling marked with "+" (EQS 450+ beside EQS 450 4MATIC) is not
-  the family. When nothing else matches, such a name is the general name alone (`general_only`); a shorter name that
-  leaves out a word the vocabulary does not know (NAVIGATOR for a Navigator L, IMPALA for an Impala Limited) counts only
-  when the source has never filed anything under the decoded name for the make.
+  name without a qualifier the decode itself states: weight series, duty, length, body, drive, powertrain, cab or doors
+  (PROMASTER for a Promaster 2500, NAVIGATOR for a Navigator L, CR-V for a "CR-V Hybrid", RAM for a "Ram Chassis Cab").
+  Guards: it must be the leading words of a specific name; it must not be shorter than vPIC's own model name for the
+  vehicle (COROLLA is not the family of a COROLLA CROSS); with the specific name's next word it must not start another
+  vPIC model of the make and year by a word the vocabulary does not know; a sibling marked with "+" (EQS 450+ beside EQS
+  450 4MATIC) is not the family. When nothing else matches, such a name is the general name alone (`general_only`).
+- **a left-out word that is no qualifier**: a shorter name that leaves out any other word (IMPALA for an "Impala
+  Limited", MALIBU for a "Malibu Limited", KICKS for a "Kicks Play", CR-V for a "CR-V Sport") may be another vehicle,
+  so it is never counted: when the source has never filed anything under the decoded name for the make it is "one of
+  these" (`rule: "shorter_name"`, `unknown: ["name"]`, count null), else nothing.
+- **a model given as two names**: vPIC's "Caravan/Grand Caravan" is resolved once per name; the same exact names for
+  both stand, otherwise the names of both are "one of these" with the model unknown. Such a model never takes a
+  shorter name.
+- **a body the model names**: when the decoded model names its body ("EQS-Class SUV") and the source has names with
+  that body word (EQS SUV 450 4MATIC), the names without it (EQS 450+, the sedan) are another body and not used.
 - **battery-electric**: when the decode's fuel type or electrification says battery-electric and the source has the
   vehicle's own name that year (EQUINOX EV, F-150 LIGHTNING BEV), the plain name (EQUINOX, F-150) is the combustion
-  model sharing the nameplate: related (`match: "plain_name"`), never counted; with only the plain name that year it
-  stays the general name alone. Hybrids and plug-ins keep the plain name as general.
+  model sharing the nameplate: related (`match: "plain_name"`), never counted. When the year's list has only the plain
+  name for a vPIC model whose name states the powertrain ("Kona Electric" -> KONA), the plain name is "one of these"
+  (the nameplate it shares with the model's other powertrains), unless vPIC has no plain model of that name for the
+  make and year (an electric-only nameplate): then it stays the general name alone. A long version is treated the same
+  way (YUKON beside YUKON XL is a sibling). Hybrids and plug-ins keep the plain name as general, and a hybrid VIN never
+  takes the gasoline version's name beside its own (2026 Accord hybrid: ACCORD HYBRID, not ACCORD SEDAN).
+- **vPIC's model list not available** (dataset off, missing, unreadable or being replaced): every step that needs it
+  is skipped (names that add a word of the VIN's trim, a passed-over name beside one that adds another kind of word,
+  the version-name rule) and the answer says so (`unchecked: ["vpic_models"]`, note); the counts carry
+  `incomplete: true`.
 - **another vehicle**: a source name that starts with a longer vPIC model of the make and model year (vPIC's VIN
   patterns for that year), by a word the vocabulary does not know, is never this vehicle's name: vPIC would have decoded
   the VIN as that model. A 2023 Elantra with trim "N Line" is not NHTSA's ELANTRA N; a 2027 Bolt still matches BOLT EV
@@ -96,9 +118,16 @@ evidence from the local copies; add one only with the same.
   the combined list (owners of a version often file under the plain name: 818 of 915 complaints from Wrangler 4xe VIN
   patterns are filed under WRANGLER). The page and the car sheet show the split in one short line, values first.
 - **5-Star ratings** (`modelYearRatings`): the same, and the rated version that fits the VIN leads
-  (`chooseRatingVariant`): `variant_match` is `exact`, `one_of` (fits, but the VIN does not give the cab, drive or
-  powertrain that tells the versions apart; the note says whether they are all rated the same), `none_fit` (no
-  version fits; NHTSA's first is shown and the note says so) or `only_version`.
+  (`chooseRatingVariant`): `variant_match` is `exact` (body and drive agree with the VIN, and every other word of the
+  description; a description without a drive is exact only when no fitting version states one), `one_of` (fits, but
+  the VIN does not give some of it, or several fit; the note says whether they are all rated the same, or that the only
+  fitting version may or may not be this one), `none_fit` (no version fits; NHTSA's first is shown and the note says
+  so) or `only_version`. The variant reader knows every word NHTSA writes in the ratings file (17,721 descriptions,
+  model years 1990-2027, enumerated from the file): body codes (`C` = convertible since model year 2011, `HB` / `5 HB`
+  / `3 HB` = hatchback, `SW` = wagon, `PU` = pickup, `PV` / `CV` / `MV` = passenger, cargo and mini van, `SUV`), doors
+  (`2 DR`, `4-DR.`: since 2011 a bare door count is a closed car), cab codes (`PU/RC`, `PU/EC`, `PU/CC`), drive,
+  powertrain (`BEV`, `HEV`, `PHEV`, `MHEV`, `ICE` ...), release and equipment words (`w/SAB`). A code is read only as
+  a word of its own (the C of "C230" is part of the name). Any other word is another version's word: never exact.
 - **Fuel economy** (`lib/epa.mjs`): the existing matcher already reads series, trim, drive and powertrain; when it
   finds nothing under the decoded name, the reviewed aliases are tried and the answer says "EPA lists the Supra as GR
   Supra".
@@ -109,8 +138,17 @@ evidence from the local copies; add one only with the same.
   (the dealers' own model text, as before: older price service, or too few decoded matches).
 
 `/api/vin/{vin}/recalls`, `/complaints`, `/safety`, MCP `lookup_recalls` and full reports resolve the names on the
-decode with its checks applied (`sourceNamesFor`). The lists come from the local NHTSA copies only; when a copy is
-missing or stale the lookups use the decoded name as before and say nothing more.
+decode with its checks applied (`sourceNamesFor`), once per decode: the answer is kept (up to 2,000 decodes, 30
+minutes) and dropped when vpic.db, a NHTSA copy or the alias file is replaced (lib/cache.mjs file stamps). The lists
+are read at server start and within a minute after a refresh, not on a visitor's request. The lists come from the
+local NHTSA copies only; when a copy is missing or stale the lookups use the decoded name as before and say nothing
+more.
+
+**Never a plain zero when a part was not checked.** When a general name's lookup fails, a related-name search could
+not run, a "one of these" name could not be looked up, or vPIC's model list was not available, the block carries
+`incomplete: true`: the count is "at least" that (or null when nothing is known), the website shows "N+" or "?" and
+never a green state, the car sheet and the VIN page say "at least" or "none found under the names checked", and the
+MCP tools describe the field.
 
 ## Measured (5,000 VINs, 28 November 2026)
 

@@ -115,6 +115,16 @@ test('report paths make outbound requests to government hosts only, with every u
     }
     assert.equal((await fetch(`${base}/api/research/compare`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({vins: vins.slice(0, 4)})})).status, 200);
   } finally { await transport.terminateSession().catch(() => {}); await client.close(); }
+  // The Price tab with a VIN no report has decoded: the local decode or the browser's fields, never NHTSA's live
+  // decoder (a VIN typed into the Price tab is not sent to NHTSA). Here the local vPIC copy is off: the browser's fields.
+  const priceOnly = fix('1FTFW1E50MFA12345');
+  const before = (await readFile(log, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).length;
+  const priced = await fetch(`${base}/api/market`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({vin: priceOnly, year: 2021, make: 'FORD', model: 'F-150', zip: '10520', miles: 30000})});
+  assert.equal(priced.status, 200);
+  const after = (await readFile(log, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).slice(before).map(l => JSON.parse(l));
+  assert.deepEqual(after.filter(l => l.host !== PRICE_SERVICE_HOST).map(l => l.url), [], 'the Price tab asked no one but the price service');
+  assert.ok(after.some(l => l.host === PRICE_SERVICE_HOST && /make=FORD/.test(l.url) && /model=F-150/.test(l.url)), 'the browser\'s fields went to the price service');
 
   const lines = (await readFile(log, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
   assert.ok(lines.length > 10, 'the mock logged the outbound requests');
