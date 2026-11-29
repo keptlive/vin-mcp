@@ -127,16 +127,32 @@ evidence from the local copies; add one only with the same.
   sibling versions and other related names only (SILVERADO 2500, hybrid or spelling names): "may or may not apply",
   never counted, and never a specific or general name. With candidates, `count` is null, `exact_count` keeps the
   decoded-name count and `candidates` lists each name with its campaigns; the page says "If it is X: n campaigns".
+  `count` null with `available: true` means "one of these" (1.8% of answers on the second review's sample), never
+  zero. NHTSA's campaign text is read for two narrow questions (next section): a campaign under a general or pooled
+  name whose text names only other bodies or weight series is set aside (`set_aside` {count, recalls, note}, each
+  with `text_check` {result: "set_aside", basis, reason}; the count line says "Not counted: ..."), and a campaign
+  under the plain name of a long version whose text names the long version is counted (`name_class: "text"`,
+  `text_check` {result: "counted", reason}, `count_by_name.text` {names, count}).
 - **Complaints** (`modelYearComplaints`): the same, by complaint number, with the crash/fire/injury/death summary over
   the combined list (owners of a version often file under the plain name: 818 of 915 complaints from Wrangler 4xe VIN
   patterns are filed under WRANGLER). The page and the car sheet show the split in one short line, values first.
+  NHTSA's complaint file has one row per complaint and problem for older reports (received 1995 to October 2004:
+  14,486 complaint numbers with more than one row for the same make, model and year, 46,646 rows; every such group
+  has different problem summaries): one owner report is one complaint. Both paths count distinct complaint numbers;
+  a complaint's components and summaries are joined, crash and fire are true when any row says so, injuries and deaths
+  are the largest row's (the rows repeat the report's totals), and `problems` gives the number of rows when above 1
+  (a 1995 Sierra, 2GTEC19K0S1552497: main showed 284, the rows under SIERRA; they are 261 complaints, 264 with
+  SIERRA 1500's 3).
 - **5-Star ratings** (`modelYearRatings`): the same, and the rated version that fits the VIN leads
   (`chooseRatingVariant`): `variant_match` is `exact` (body and drive agree with the VIN, and every other word of the
   description; a description without a drive is exact only when no fitting version states one), `one_of` (fits, but
   the VIN does not give some of it, or several fit; the note says whether they are all rated the same, or that the only
   fitting version may or may not be this one), `none_fit` (no version fits; NHTSA's first is shown and the note says
   so) or `only_version`. A drive or powertrain word that fits only by what mcp.vin's decode checks filled in (from
-  NHTSA's test cars or EPA's configurations) is said so in the note, never presented as the VIN's own. The variant reader knows every word NHTSA writes in the ratings file (17,721 descriptions,
+  NHTSA's test cars or EPA's configurations) is said so in the note, never presented as the VIN's own. Versions that
+  differ only by NHTSA's release words ("PV FWD" and "PV Later Release FWD" for the 2024 Carnival, "FWD" and "FWD
+  EARLY RELEASE" for the 2026 Encore GX) are "one of these" (`unknown: ["release"]`), never exact: the note names
+  both, and the VIN does not say which release it is. The variant reader knows every word NHTSA writes in the ratings file (17,721 descriptions,
   model years 1990-2027, enumerated from the file): body codes (`C` = convertible since model year 2011, `HB` / `5 HB`
   / `3 HB` = hatchback, `SW` = wagon, `PU` = pickup, `PV` / `CV` / `MV` = passenger, cargo and mini van, `SUV`), doors
   (`2 DR`, `4-DR.`: since 2011 a bare door count is a closed car), cab codes (`PU/RC`, `PU/EC`, `PU/CC`), drive,
@@ -147,7 +163,9 @@ evidence from the local copies; add one only with the same.
   Supra".
 - **Prices** (`lib/market.mjs marketForVehicle`, the one entry for the web route and any later REST route or MCP tool):
   the price service decodes every dealer listing's VIN with the same local decoder (cached per VIN descriptor,
-  positions 1-8 and 10-11) and matches the decoded make, model and model year, preferring the VIN's own vPIC Series
+  positions 1-8 and 10-11; positions 1-8 and 10-14 for a WMI with 9 as its third character, whose maker code continues
+  in positions 12-14, and for a descriptor whose 11-character decode is blank, such as Isuzu-built chassis cabs, 54D
+  and JAL; see "Price comparison: listing decodes" below) and matches the decoded make, model and model year, preferring the VIN's own vPIC Series
   when 5 or more such cars are priced. Weight series (1500, 2500, 3500, 1/2 ton, Transit 350 HD ...) are never mixed
   silently, and for a pickup or van (`work=1`, from the decode's body and vehicle type) not at all: the same weight
   series under other series names first (`same_weight_series`), then model years +/-2 (`wider_years`), else the cars
@@ -156,7 +174,10 @@ evidence from the local copies; add one only with the same.
   series, said with `other_series`, `series_used` and `series_unknown_cars`. `match` says `vin_decoded` or
   `dealer_name` (the dealers' own model text, as before: older price service, or too few decoded matches; for a
   pickup or van only dealer names of its own weight series). The Price tab decodes a VIN with the local vPIC copy
-  only, never NHTSA's live decoder; without a local decode it sends the browser's year, make and model.
+  only, never NHTSA's live decoder; without a local decode it sends the browser's year, make and model. With a local
+  decode the website always sends `work` (0 or 1); a request without it (the website before this change) never gets
+  decoded listings of several weight series: the price service answers it from the dealers' own model text, as it
+  did before, so the deploy order below cannot mix weight series in between.
 
 `/api/vin/{vin}/recalls`, `/complaints`, `/safety`, MCP `lookup_recalls` and full reports resolve the names on the
 decode with its checks applied (`sourceNamesFor`), once per decode: the answer is kept (up to 2,000 decodes, 30
@@ -171,7 +192,57 @@ not run, a "one of these" name could not be looked up, or vPIC's model list was 
 never a green state, the car sheet and the VIN page say "at least" or "none found under the names checked", and the
 MCP tools describe the field.
 
-## Measured (5,000 VINs, 28 November 2026; re-run after review round 4 on 29 November)
+## Campaign text (`lib/campaign-text.mjs`, review round 5)
+
+NHTSA files many versions under one name: C250 for the C250 sedan and coupe, PROMASTER for every weight series of the
+van, SILVERADO for every Silverado. Its campaign text often says which versions a campaign is for ("2012-2015 C250
+Coupe", "Ram Promaster 2500 and 3500"). The text is read for two narrow questions, as plain words only.
+
+**Set aside** (`setAsideByText`): a campaign reached through a general name, or through a specific label that names no
+body or weight series, is not counted when the vehicle's own body (or weight series) is stated by the decode, never a
+value the decode checks filled in, and NHTSA's text:
+
+- names the label's family (the label without drive, powertrain, body, cab, duty or length words: E 400 for "E 400
+  4MATIC") at least once,
+- names it every time with a body word (or weight series or duty word: 2500, 3500 HD, Light Duty, HD), read up to the
+  next word that is none of these, through lists ("C300 4MATIC Cabriolet", "Promaster 2500 and 3500"),
+- and never with the vehicle's own body or weight series, and never on its own ("2014 C250," counts).
+
+Anything else counts as before. Bodies that may be the same car in other words are never evidence: SUV, wagon and
+hatchback; pickup and chassis cab; Mercedes-Benz's four-door "Coupe" CLA, CLS and AMG GT 4-door, which vPIC decodes as
+sedans (a CLA250 "Coupe" campaign is the CLA250 sedan's). A door count after the name ("Mazda3 5-door") is doubt, and
+the campaign counts.
+
+How the words after a name are read: the first run of words, up to a comma, "and", an end word (vehicles, models,
+trucks, units) or a full stop or bracket, decides the kind (body, weight series with duty, length); a list goes on
+only with runs of that kind ("Promaster 2500 and 3500", "C300 Cabriolet, C300 Coupe"). Words that belong to a
+version's name but say no body are passed over (4MATIC, AMG, BlueTEC, cargo, passenger, window, regular, crew or
+double cab, high or low roof, extended, long or short wheelbase, box and bed words, drive and powertrain words).
+CHASSIS CAB, CAB CHASSIS, CUTAWAY and INCOMPLETE are the chassis body. Doubt, and the campaign counts: a door count;
+CHASSIS on its own (the platform sense, "E-350 chassis"); a list item of one or two words the reader does not know
+that ends at an end word ("Elantra GT vehicles"). A text's "van" also covers a cutaway or chassis cab of that van
+("E-150, E-250, and E-350 vans modified by MobilityWorks", 15V729000, counts for an E-350 cutaway), never the other
+way.
+
+A set-aside campaign is not hidden: it sits in `recalls.set_aside` with the reason a person can
+read ("NHTSA's campaign text names the C250 Coupe only"), the count line says "Not counted: N campaigns whose NHTSA
+text names only other versions", the website lists them under "Not counted", the car sheet says "plus N not counted",
+and a zero with set-aside campaigns is never shown green.
+
+**Counted by text** (`namesVersion`): a long version (Escalade ESV, Yukon XL, Grand Cherokee L) does not count the
+plain name's campaigns (they may be the short version's), except a campaign whose text names the long version itself
+("2015 Cadillac Escalade and Escalade ESV"): that campaign is counted, tagged `name_class: "text"` with the reason in
+`text_check`, and `count_by_name.text` gives how many. The text must name the long version for the vehicle's model
+year: the last model years the sentence gives before the name must include it ("2021-2023 Jeep Grand Cherokee L"
+counts for a 2022, "2023-2024 Jeep Grand Cherokee L" does not); a name with no model years before it counts.
+Complaints stay as they are (an owner's text is no maker's list), and the electric rule is unchanged.
+
+Known limits, left counted: NHTSA's body codes in a text ("D2, DJ, DS", 10V474000 for the 2011 Ram chassis cabs) say
+nothing a reader can check without guessing; texts that name no model ("ON CERTAIN PICKUP TRUCKS AND SPORT UTILITY
+VEHICLES", older campaigns) or point to a list elsewhere ("For a full list of the affected models visit ...") are
+counted as before; a campaign NHTSA files under a label that already names a body is not checked.
+
+## Measured (5,000 VINs, 28 November 2026; re-run after review rounds 4 and 5 on 29 November)
 
 A fixed sample of 5,000 VINs from US dealer listings (private evaluation data, kept off the repository), looked up
 offline on the storage server with main and with this branch against the same local NHTSA copies, network blocked
@@ -180,16 +251,16 @@ below are the other 2,500 (hold-out; 2,497 decode to a make, model and year), wi
 
 | Measure | main | this branch |
 | --- | --- | --- |
-| Recalls: campaigns counted (specific + general names) | 54.9% (1,372) [54.0%] | 69.0% (1,722) [68.7%] |
+| Recalls: campaigns counted (specific + general names) | 54.9% (1,372) [54.0%] | 68.9% (1,721) [68.7%] |
 | Recalls: none counted, but a related name has campaigns | 13.9% (347) [14.0%] | 1.2% (29) [1.0%] |
 | Recalls: "one of these" shown (count unknown) | 0 | 1.0% (26) [0.8%] |
 | Recalls: the general name adds to the count | 0 | 3.4% (85; 14 as the only name) [2.7%] |
-| Recalls: headline count lower than main | - | 2 of 2,497 [1 of 2,500]: electric versions, see below |
+| Recalls: headline count lower than main | - | 11 of 2,497 [6 of 2,500]: 9 [5] set aside by campaign text, 2 [1] electric versions |
 | Complaints > 0 | 69.5% (1,736) [67.4%] | 83.7% (2,089) [82.3%]; "one of these" 1.2% [0.7%] |
 | Complaints: the general name adds to the count | 0 | 5.2% (129; 18 as the only name) [4.7%] |
-| Complaints: headline count lower than main | - | 7 of 2,497 [6 of 2,500]: electric versions, see below |
+| Complaints: headline count lower than main | - | 9 of 2,497 [10 of 2,500]: 7 [6] electric versions, 2 [4] counted by complaint number |
 | Rated, model year 2011 on | 61.6% (1,516 of 2,463) [61.8%] | 88.3% (2,175) [88.1%]; "one of these" 1.0% |
-| Rating version (all 5,000): exact / only version / one of these / none fits | - | 2,552 / 1,242 / 522 / 86 (before review round 4: 2,601 / 1,231 / 479 / 91, of the exact 45 with another body) |
+| Rating version (all 5,000): exact / only version / one of these / none fits | - | 2,501 / 1,242 / 573 / 86 (review round 4: 2,552 / 1,242 / 522 / 86; before it: 2,601 / 1,231 / 479 / 91, of the exact 45 with another body) |
 | Fuel economy shown, light duty | 94.5% (2,173 of 2,299) [93.9%] | 94.5% (2,173) [94.0%] |
 | Complaint name = NHTSA's own label for that VIN pattern (1,254 VINs whose pattern has 3+ complaints, one label for 60%+) | 81.1% | 97.2% [96.5%] |
 | Price: comparables returned | 99.8% [99.7%] | 99.9% [99.9%] |
@@ -202,11 +273,13 @@ recall count was lower than main for 1.9% of the hold-out (47 VINs: a 2014 Silve
 14) and its complaint count for 3.3% (82: a 2020 RAV4 hybrid had 13 complaints instead of 646). Counting the general
 name brought both to 0 in either half. The battery-electric rule then moves the plain nameplate of an electric version
 to related: on main vPIC's "Equinox", "F-150" and "Blazer" looked up the combustion model's records, so those counts
-are now lower and the records sit in `related_models`. Every lower count is such an electric version (hold-out: 2023
-F-150 Lightning recalls 13 -> 11 twice; complaints 2023 F-150 Lightning 428 -> 115 twice, 2026 Equinox EV 89 -> 12
-three times, 2025 Equinox EV 251 -> 167, 2025 Blazer EV 35 -> 21; first half: 2023 F-150 Lightning recalls 13 -> 11,
-complaints 428 -> 115, 2026 Equinox EV 89 -> 12 five times). The recall count is higher than main for 16.5% and the
-complaint count for 18.9%.
+are now lower and the records sit in `related_models` (hold-out: 2023 F-150 Lightning recalls 13 -> 11 twice;
+complaints 2023 F-150 Lightning 428 -> 115 twice, 2026 Equinox EV 89 -> 12 three times, 2025 Equinox EV 251 -> 167,
+2025 Blazer EV 35 -> 21; first half: 2023 F-150 Lightning recalls 13 -> 11, complaints 428 -> 115, 2026 Equinox EV
+89 -> 12 five times). After review round 4 these were the only lower counts on this sample, but not on every sample:
+on the second reviewer's 4,336 listing VINs, 15 lower counts of 9 VINs were long versions and a 1995 Sierra (review
+round 5 below). Since review round 5 the campaign text and the complaint numbers lower some counts on purpose (the
+table). The recall count is higher than main for 16.6% and the complaint count for 18.9% [16.9%, 19.4%].
 
 Review round 4 (an independent review found reports showing another vehicle's data) changed 42 answers of the
 5,000 against the round-3 run: shorter names that leave out a word that is no qualifier are no longer counted (2014
@@ -219,6 +292,36 @@ the 2 were the 4MATIC's); the 2011 Ram Chassis Cab 5500 is RAM 5500 (recalls 4 -
 Golf SportWagen no longer counts the hatchback's GOLF (recalls 13 -> 3, complaints 190 -> 59); 2027 Yukon XL and
 Escalade ESV complaints count YUKON and ESCALADE as the general name alone (0 -> 2); the 2024-2026 Accord hybrid is
 rated only as ACCORD HYBRID (8 answers no longer list ACCORD SEDAN).
+
+Review round 5 (a second independent review, of 984982e) changed, against the round-4 run on the 5,000: recalls 27
+lower and 8 higher, complaints 7 lower, ratings 51 exact -> "one of these", nothing else; on the reviewer's own 4,336
+listing VINs: recalls 73 lower and 7 higher, complaints 32 lower, ratings 3.
+
+- Every lower recall count is a VIN with campaigns set aside by their text (27 and 73 VINs; 40 and 105 VIN-campaign
+  pairs, 106 distinct vehicle-campaign pairs over both samples, each judged by hand against NHTSA's text: all are
+  other versions' campaigns). A first version of the reader set aside 148 distinct pairs, 45 of them wrongly: E-150
+  and E-350 cargo and conversion vans with campaigns for "E-350 chassis" or "Wagons and Cargo Vans" lists, cutaways
+  and chassis cabs with campaigns for "vans", Promaster 1500 and 2500 vans, a 2019 F-150 (22V252000), a 2014 Elantra
+  hatchback with "Elantra GT vehicles" (17V769000). The list, doubt and van rules above fixed all 45; 3 right ones came
+  in (16V184000, "Express and GMC Savana incomplete vehicles", for complete 2014 Savana vans).
+- Every higher recall count is a long version whose plain-name campaigns name it for its model year (Grand Cherokee L
+  2021-2024, 2015 Escalade ESV, 2015 Yukon XL: 102 pairs, 57 distinct, each judged by hand). The model-year rule
+  removed 8 wrong ones of the first version (Grand Cherokee L and Wagoneer L campaigns for model years the text does
+  not give them).
+- Every lower complaint count is a model year 1986-2002 vehicle whose rows the one-name path now counts by complaint
+  number (the many-name path already did): 5,000: 7 answers, 145 fewer complaints, median 7, at most a 1995 Taurus
+  1,303 -> 1,205; second sample: 32 answers, 232 fewer, median 4, at most a 1994 Sonoma 261 -> 224.
+- The rating changes are the release twins: 2026 Encore GX and Trailblazer FWD and AWD next to their EARLY RELEASE
+  versions (51), the 2024 Carnival PV and PV Later Release (2).
+
+The reviewer's sample, every count lower than main with its reason: recalls 44 (29 set aside by text, 8 electric
+versions, 7 long versions), complaints 56 (29 complaint numbers, 20 electric versions, 7 long versions); on the 5,000:
+recalls 17 (14 set aside, 3 electric), complaints 19 (13 electric, 6 complaint numbers). The long versions, on the
+reviewer's sample: the 2015 Escalade ESV recalls 6 -> 7 of main's 9 (three VINs; 14V007000 names the Escalade ESV,
+18V586000 and 19V645000 only the "Cadillac Escalade"); not recovered: the 2002, 2004 and 2006 Escalade EXT and the 2004
+Envoy XL (their plain-name campaigns are old texts that name no model, "ON CERTAIN SPORT UTILITY VEHICLES", or
+replacement parts), and their complaints (by design). The 1995 Sierra (complaints 284 -> 264) is the complaint-number
+count.
 
 Fuel economy barely moves: the EPA matcher already read series, trim, drive and powertrain; the aliases add the
 renamed models (GR Supra, GTI). The remaining complaint-label differences are mostly owners filing a hybrid, 4xe or
@@ -268,3 +371,44 @@ patterns do file 25 of 61, 29 of 102 and 16 of 92 complaints under the plain nam
 Still missing after the change (hold-out): model year 2027 cars NHTSA has no complaints or ratings for yet (Equinox,
 Traverse, Acadia, Sentra, CX-5, Civic, K4); heavy-duty trucks and vans EPA does not rate and NHTSA rarely does
 (F-250, F-350, F-550, Transit, Ram 3500); BMW's 2025-2026 X3 under EPA's new names.
+
+## Price comparison: listing decodes
+
+The price build decodes one VIN per descriptor and gives every listing with that descriptor the decode. Positions 1-8
+and 10-11 (model year and plant) were the descriptor; on 3,000 random listing VINs its decode equals the car's own
+17-character decode for 2,997 of the 2,998 that decode, the new key for all 2,998. Two kinds of VIN need more: a WMI
+with 9 as its third character (small makers, mostly trailers), whose maker code continues in positions 12-14; and a
+descriptor whose 11-character decode is blank because vPIC keys the vehicle on positions 12-14 (Isuzu-built chassis
+cabs, 54D and JAL, built for Isuzu, Chevrolet and Hino). In the November copy 576 descriptors (2,348 cars) decoded
+blank; by 14 characters 234 decode: 54D 80 of 80 (608 cars), JAL 59 of 59 (323 cars), WMIs with a 9 59 of 86 (101
+cars). Under one 11-character descriptor the cars' 14-character decodes name another make or model for 3 of the 80
+54D and 22 of the 59 JAL descriptors: the longer key keeps them apart. The rest (KMU, 1FB, 4JG, 3NS and others) decode
+at no length in vPIC's copy and stay on the dealers' model text. `scripts/market-decode.mjs` decodes these by 14
+characters and reports `long_descriptors: true`; the build re-keys those listings in a second pass only when the
+decoder reports it (an older decoder leaves the build as it was).
+
+## Deploy order (price side)
+
+The website and the price service are deployed apart. Order:
+
+1. The website (this repository). With a local decode it sends `work` (0 or 1) on every Price request.
+2. `scripts/market-decode.mjs` on the builder.
+3. `build_market.py`, then one finished build (the long-descriptor pass needs the new decoder).
+4. `market_api.py`, then a restart of the price service.
+
+A request without `work` (the website before step 1) is never answered from decoded listings of several weight
+series: the price service answers it from the dealers' own model text, as the live service does. Measured on the 904
+distinct pickups and vans of the 5,000 (year, make, model, series, trim): the live pair shows another weight series
+for 284 (221 without saying so); the new price service with the old website for 270 (211), none where the live pair
+did not, and none loses its price; with the new website for 0, and 4 get no price where the live pair gave one (no
+listings of their own weight series: a 2015 NV, a 2021 Chevrolet 3500/4500 chassis cab, a 1986 P-Series, a 2027
+Sprinter 4500).
+
+## Open items (after review round 5)
+
+- `none_fit` ratings: the top-level `overall` is still NHTSA's first version's, with the note saying no version fits;
+  not changed in this round.
+- The 2011 Ram chassis cabs: 10V474000 names them by NHTSA body codes ("D2, DJ, DS"); counted (known limit above).
+- Descriptors that decode at no length (KMU, 1FB, 4JG, 3NS ...): the dealers' model text, as before.
+- The price-side changes (`market_api.py`, `build_market.py` and their tests) sit in the inventory repository's
+  `series-names` branch; nothing of them is deployed.
