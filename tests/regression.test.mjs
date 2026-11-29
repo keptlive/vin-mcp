@@ -270,9 +270,9 @@ test('frontend: a count with a part not checked is never a plain or green zero, 
   run(`renderComplaints({complaints:${JSON.stringify({available:true,count:3,complaints:[{odi_number:1},{odi_number:2},{odi_number:3}],summary:{},incomplete:true})}})`);
   assert.equal(els.get('#complaint-count').textContent,'3+');
   // the hero badge: never "No model-year campaigns found" in green
-  run(`renderHero(${JSON.stringify({vin:'1FTFW1E50MFA12345',vehicle:{year:2021,make:'FORD',model:'F-150'},recalls:{available:true,count:0,recalls:[],incomplete:true,related_campaigns_found:false,related_models:ok}})})`);
+  run(`renderHero(${JSON.stringify({vin:'1FTEX1EP4FFD06976',vehicle:{year:2015,make:'FORD',model:'F-150'},recalls:{available:true,count:0,recalls:[],incomplete:true,related_campaigns_found:false,related_models:ok}})})`);
   assert.doesNotMatch(els.get('#hero-badges').innerHTML,/No model-year campaigns found/);assert.match(els.get('#hero-badges').innerHTML,/not fully checked/);
-  run(`renderHero(${JSON.stringify({vin:'1FTFW1E50MFA12345',vehicle:{year:2021,make:'FORD',model:'F-150'},recalls:{available:true,count:4,recalls:[],incomplete:true}})})`);
+  run(`renderHero(${JSON.stringify({vin:'1FTEX1EP4FFD06976',vehicle:{year:2015,make:'FORD',model:'F-150'},recalls:{available:true,count:4,recalls:[],incomplete:true}})})`);
   assert.match(els.get('#hero-badges').innerHTML,/4\+ model-year recall campaigns/);
 });
 
