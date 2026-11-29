@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.1 (29 November 2026)
+
+- **MINI names**: complaints and recalls filed under the plain model name (CLUBMAN, COUNTRYMAN) count again beside the
+  series-first names (a 2013 Cooper Clubman: 3 -> 16 complaints, 13 of them under CLUBMAN, as in 1.8.0), and 5-Star
+  ratings no longer rate one MINI model as another (a 2015 Cooper Convertible had the Cooper Roadster's rating) and
+  rate 2017-2027 Cooper Convertibles as NHTSA's CONVERTIBLE. Details: [docs/model-names.md](docs/model-names.md), "MINI".
+
 ## 1.9.0 (29 November 2026)
 
 - **Each source's own model name**: recalls, complaints, 5-Star ratings, fuel economy and prices are looked up under

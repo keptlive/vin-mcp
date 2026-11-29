@@ -24,6 +24,14 @@
       "sources": ["recalls", "complaints", "ratings", "epa"],
       "reason": "The GTI is the Golf GTI; vPIC decodes it as Golf GTI in some model years and GTI in others, and each source uses one of the two.",
       "evidence": "Checked 2026-11-28 in the local copies: EPA lists \"GTI\" through 2026 and \"Golf GTI\" for 2027; NHTSA recalls and complaints file it as GTI; 5-Star ratings as GTI (2007-2014) and GOLF GTI (2015-2027). vPIC has both model names for Volkswagen."
+    },
+    {
+      "make": "MINI",
+      "names": ["Cooper Convertible", "Convertible"],
+      "years": [2017, 2030],
+      "sources": ["ratings"],
+      "reason": "MINI sells its convertible as the MINI Convertible (Cooper, Cooper S and John Cooper Works); vPIC decodes it as model Cooper Convertible, NHTSA's 5-Star ratings name it CONVERTIBLE from model year 2017.",
+      "evidence": "Checked 2026-11-29 in the local copies: 5-Star ratings list MINI CONVERTIBLE for 2017-2027 (one rated version a year, \"2017 Mini Convertible C FWD\" ... \"2027 MINI CONVERTIBLE C ICE FWD\") and no other convertible name; COOPER S CONVERTIBLE and JCW CONVERTIBLE end with 2014, COOPER CONVERTIBLE with 2015, and 2016 has none. vPIC's MINI models for 2017-2027 have no other convertible than Cooper Convertible. Recalls and complaints file no plain CONVERTIBLE."
     }
   ]
 }

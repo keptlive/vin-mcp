@@ -1,6 +1,6 @@
 {
   "name": "vin-mcp",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "type": "module",
   "description": "Free VIN decoder MCP server — NHTSA specs, recalls, complaints, safety ratings, EPA fuel economy, NHTSA test-vehicle photos",
   "main": "server.mjs",

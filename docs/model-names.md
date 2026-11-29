@@ -97,6 +97,13 @@ Per source (NHTSA recalls, complaints, 5-Star ratings; EPA for renamed models; t
   the VIN as that model. A 2023 Elantra with trim "N Line" is not NHTSA's ELANTRA N; a 2027 Bolt still matches BOLT EV
   (EV is a vocabulary word, judged against the VIN); a 2018 Civic Si still matches CIVIC SI (vPIC's 2018 Honda patterns
   decode no "Civic Si" model).
+- **MINI** (since 1.9.0; see "MINI" below): NHTSA files MINI versions with the series words before the model (COOPER
+  CLUBMAN, COOPER S CLUBMAN, JCW COUNTRYMAN ALL4) and also under vPIC's model name alone (CLUBMAN, COUNTRYMAN), which
+  owners of every version use. That plain name is the family name of such a name although it is not its leading words:
+  general, counted with "(all versions)". MINI only: for other makes words before a model make another vehicle (GRAND
+  CHEROKEE). In 5-Star ratings, a MINI name with the word of another of MINI's vPIC models (CLUBMAN, COUNTRYMAN,
+  PACEMAN, CONVERTIBLE, ROADSTER, COUPE, HARDTOP) rates that model and is left out for a VIN vPIC decodes as one of
+  them: COOPER ROADSTER does not rate a Cooper Convertible, COOPER S CONVERTIBLE does not rate a Cooper Roadster.
 - **version name**: a hybrid, plug-in or electric VIN and the one name of the year that states that powertrain: that
   name is the electric version even with words the VIN does not give ("F-150 (SUPER CREW) LIGHTNING BEV"), unless
   those words make another model of the make in vPIC's own model list: "COROLLA CROSS HYBRID" is not a Corolla hybrid.
@@ -113,8 +120,9 @@ only through the reviewed alias file are exact and say so.
 ### Reviewed aliases (`data-src/model-name-aliases.json`)
 
 Only for renamed models, where no rule can work: Toyota Supra = GR Supra (2020 on), Toyota RAV4 Prime (PHEV) = RAV4
-Prime = RAV4 Plug-In Hybrid = RAV4 PHEV (2021 on), Volkswagen Golf GTI = GTI. Each entry has the reason and the
-evidence from the local copies; add one only with the same.
+Prime = RAV4 Plug-In Hybrid = RAV4 PHEV (2021 on), Volkswagen Golf GTI = GTI, MINI Cooper Convertible = CONVERTIBLE
+(5-Star ratings only, 2017 on). Each entry has the reason and the evidence from the local copies; add one only with
+the same.
 
 ## Where it is used
 
@@ -447,6 +455,72 @@ Still missing after the change (hold-out): model year 2027 cars NHTSA has no com
 Traverse, Acadia, Sentra, CX-5, Civic, K4); heavy-duty trucks and vans EPA does not rate and NHTSA rarely does
 (F-250, F-350, F-550, Transit, Ram 3500); BMW's 2025-2026 X3 under EPA's new names.
 
+## MINI (after 1.9.0)
+
+1.9.0 counted 3 complaints for a 2013 MINI Cooper Clubman and a 2013 Cooper S Clubman (dealer listings
+WMWZF3C54DT490832 and WMWZG3C55DT575983), those filed under COOPER CLUBMAN. 1.8.0 had counted the 13 filed under
+CLUBMAN, which 1.9.0 neither counted nor showed as related: COOPER CLUBMAN is the more specific name, and CLUBMAN is
+not its leading words, so the general-name guard dropped it.
+
+**MINI's names** (local copies, 29 November 2026). vPIC decodes the body as MINI's model (Cooper 2002-2010, Hardtop
+2009 on, Cooper Convertible, Clubman 2008-2014 with 3 doors and 2016-2024 with 6, Countryman 2011 on, Cooper Coupe
+and Cooper Roadster 2012-2015, Paceman 2013-2019) and the version as the series (Cooper, Cooper S, JCW; ALL4, SE,
+S ALL4, SE ALL4 on newer cars); the trim is empty. NHTSA's names:
+
+| vPIC model | Recalls | Complaints | 5-Star ratings |
+| --- | --- | --- | --- |
+| Cooper, Hardtop | COOPER, COOPER S, JCW (2007 on), JOHN COOPER WORKS (2015-2016), COOPER SE (2020-2024) | COOPER, COOPER S, JCW, COOPER SE (2022-2023) | COOPER, COOPER S, JOHN COOPER WORKS (2002-2010); COOPER / COOPER S / JCW HARDTOP (2011-2016); HARDTOP (2017-2020, 2022), HARDTOP 2DR and 4DR (2021, 2023-2027); COOPER SE (2020-2024) |
+| Cooper Convertible | COOPER CONVERTIBLE (2005-2009, 2016, 2025-2026), COOPER S CONVERTIBLE (2005-2012), JCW CONVERTIBLE (2010-2012, 2021) | COOPER CONVERTIBLE (2005-2009, 2016, 2022, 2024-2026), COOPER S CONVERTIBLE (2005-2012) | none before 2011; COOPER CONVERTIBLE (2011-2013, 2015), COOPER S and JCW CONVERTIBLE (2011-2014), none (2016), CONVERTIBLE (2017-2027) |
+| Clubman, 2008-2014 | COOPER CLUBMAN (2008-2014), COOPER S CLUBMAN and JCW CLUBMAN (2008-2012) | COOPER CLUBMAN (2008-2011, 2013-2014), COOPER CLUBMAN S (2008), COOPER S CLUBMAN (2008-2012), JCW CLUBMAN (2009-2010), CLUBMAN (2012-2014) | CLUBMAN, CLUBMAN S (2008-2010); COOPER / COOPER S / JCW CLUBMAN (2011-2014) |
+| Clubman, 2016-2024 | CLUBMAN (2016-2019), COOPER S CLUBMAN (2020-2021) | CLUBMAN (2016-2019, 2022, 2024), COOPER S CLUBMAN (2020) | CLUBMAN, CLUBMAN ALL4 (2017 on) |
+| Countryman | COOPER S COUNTRYMAN (2011-2012), COUNTRYMAN (2016-2021, 2025), COUNTRYMAN S ALL4, COUNTRYMAN SE ALL4, JCW COUNTRYMAN ALL4 (2025-2026) | COOPER COUNTRYMAN (2011-2013), COOPER S COUNTRYMAN (2011-2012), COUNTRYMAN (2014-2025), COUNTRYMAN S ALL4 (2025-2026), JCW COUNTRYMAN ALL4 (2026) | COOPER / COOPER S / JCW COUNTRYMAN, with ALL4 (2011-2016); COUNTRYMAN (2018 on), COUNTRYMAN SE (2019 on), with ALL4 (2027) |
+| Cooper Coupe, Cooper Roadster, Paceman | no name of their own | COOPER COUPE, COOPER ROADSTER (2012-2013), PACEMAN (2013-2015) | COOPER / COOPER S / JCW COUPE, ROADSTER, PACEMAN, with ALL4 (2012-2016) |
+
+Who files under the plain names, by the VINs in NHTSA's complaints (decoded offline): CLUBMAN in 2012 from 6 Cooper
+and 3 Cooper S Clubman VINs (and 1 Countryman), in 2013 from 8 Cooper, 4 Cooper S and 1 JCW Clubman VINs, in 2014
+from 2, 2 and 1; the 3 COOPER CLUBMAN complaints of 2013 are 2 Cooper S VINs and 1 without a VIN. COUNTRYMAN
+(2014-2025) and COOPER COUNTRYMAN (2011-2013) come from every Countryman version. COOPER from 2011 on is mostly Hardtop
+VINs, with every other model among them. COOPER CONVERTIBLE (2005-2009) is mostly the base Cooper's: of its 96
+complaints of 2005, 77 are Cooper Convertible VINs without the Cooper S series and 9 Cooper S (2009: 11 Cooper, 3
+Cooper S).
+
+**Decisions.** CLUBMAN and COUNTRYMAN are vPIC's model name and the name owners of every version use beside the
+series-first names: general, counted with "(all versions)" (the rule above, MINI only). The 5-Star ratings' plain
+CONVERTIBLE (2017-2027) is the year's only convertible name, one rated version a year, where vPIC decodes only
+"Cooper Convertible": a reviewed alias, ratings only. A rating name with another model's word (COOPER ROADSTER,
+COOPER S CONVERTIBLE, COOPER S CLUBMAN) is that model's: 1.9.0 read ROADSTER as a convertible body word and rated a
+2015 Cooper Convertible as the Cooper Roadster (1.8.0: the Cooper Convertible), a 2012 Cooper S Roadster as the
+Cooper S Convertible, and listed Clubman, Countryman, Hardtop and Paceman versions as "one of these" for Cooper
+Coupes and 2016 Cooper S Convertibles. Unchanged: plain COOPER beside a convertible's own name (related, as for the
+2005 Cooper S Convertible), base-version names for an S (COOPER CONVERTIBLE for a Cooper S Convertible), and recalls
+and complaints under a name with another model's word (open items).
+
+**Measured** offline on the storage server (local copies, network blocked), 1.8.0 (6c8115d), 1.9.0 (4bf0a2f) and
+this change, on every MINI VIN of the dealer-listing samples (270 VINs) and on one VIN per VIN pattern of NHTSA's MINI
+complaints (983 patterns that decode as MINI; the VIN's first 11 characters):
+
+| VIN (dealer listing) | Recalls 1.8.0 / 1.9.0 / now | Complaints 1.8.0 / 1.9.0 / now | Rating 1.8.0 / 1.9.0 / now |
+| --- | --- | --- | --- |
+| WMWZF3C54DT490832, 2013 Cooper Clubman | 0 / 1 / 1 (23V337000, COOPER CLUBMAN) | 13 / 3 / 16 (3 COOPER CLUBMAN + 13 CLUBMAN, all versions) | not rated / COOPER CLUBMAN / COOPER CLUBMAN |
+| WMWZG3C55DT575983, 2013 Cooper S Clubman | 0 / 1 / 1 | 13 / 3 / 16 | not rated / COOPER S CLUBMAN / COOPER S CLUBMAN |
+| WMWRH33515TF84696, 2005 Cooper S Convertible | 1 / 1 / 1 | 96 / 61 / 61 (COOPER S CONVERTIBLE; COOPER, 372, related) | not rated (all three) |
+
+- Dealer-listing VINs: 55 of 270 answers change against 1.9.0: complaints for the 5 2013 Clubmans (3 -> 16);
+  ratings for 38 Cooper Convertibles of 2017-2027 (not rated in 1.8.0 and 1.9.0 -> CONVERTIBLE) and 12 Convertibles,
+  Roadsters and Coupes of 2012-2016 (another model's rating, or "one of" with other models' names -> the car's own
+  rating or none; for the 2015 Cooper Convertibles 1.8.0's rating again). Recalls: none change.
+- VIN patterns: recalls change for 3 (2025 Countryman JCW ALL4, 1 -> 3 with COUNTRYMAN), complaints for 20 (2012
+  Cooper S Clubman 2 -> 12, 2013 Cooper and Cooper S Clubman 3 -> 16, 2014 1 -> 6), ratings for 56.
+- Still lower than 1.8.0 (or "one of these" where 1.8.0 showed 0), unchanged from 1.9.0: complaints of the 2005, 2008
+  and 2009 Cooper S Convertible (96 -> 61, 9 -> 7, 18 -> 9: 1.8.0 counted the base Cooper's COOPER CONVERTIBLE, mostly
+  base Cooper VINs); recalls or complaints "one of COOPER S" (count unknown, 1.8.0: 0 under the decoded name) for
+  Cooper S Convertibles of 2013, 2014, 2015 and 2017, Cooper S Coupes of 2014 and Cooper S Roadsters of 2013-2015:
+  NHTSA names the body apart in the years either side, so COOPER S (mostly hardtops) may be another body's.
+- Other makes, on the third review's sample (3,411 VINs, 54 MINI) and the first 5,000-VIN sample (11 MINI), against
+  1.9.0's answers from those reviews: no answer outside MINI changes (0 of 3,357 and 0 of 4,989). MINI: 8 and 2
+  answers change, all of the kinds above (2013 Clubman complaints 3 -> 16; Cooper Convertibles of 2017-2027 rated as
+  CONVERTIBLE; a 2012 Cooper S Coupe no longer "one of" Clubman, Countryman and Hardtop versions).
+
 ## Price comparison: listing decodes
 
 The price build decodes one VIN per descriptor and gives every listing with that descriptor the decode. Positions 1-8
@@ -503,3 +577,24 @@ Commercial Chassis, Chevrolet Silverado Medium Duty, Isuzu-built 5500 chassis ca
   `series-names` branch; nothing of them is deployed.
 - 19V010000 for 2010-2014 E350 sedans and wagons, 23V584000 for the 2022 M440i coupe: right set-asides given up under
   the doubt rule (see the known limits); the reader would need NHTSA's names under every make text the make uses.
+- MINI (see "MINI"; not changed by the MINI fix):
+  - The Hardtop (vPIC's model from 2009, 2011 on in NHTSA's ratings) has no name of its own in recalls and complaints:
+    NHTSA files it under COOPER, COOPER S, JCW and COOPER SE, and those VINs are most of the complaints under COOPER
+    (2011: 69 of 83, 2013: 37 of 47, 2015: 41 of 56). Every Hardtop of the samples shows 0 recalls and 0 complaints,
+    with nothing related, in 1.8.0, 1.9.0 and now. Counting COOPER for a Hardtop needs a decision: other models' owners
+    file under it too.
+  - 5-Star ratings HARDTOP 2DR and HARDTOP 4DR (2021, 2023-2027): vPIC gives the Hardtop 3 or 5 doors, the rating's
+    versions say "2021 Mini Hardtop 2DR 3 HB FWD" and "2021 Mini Hardtop 4DR 5 HB FWD"; not matched (not rated, as in
+    1.8.0).
+  - Recalls and complaints under a name with another model's word: a 2012 Cooper S Roadster counts COOPER S
+    CONVERTIBLE (1 recall, 3 complaints); 2012 and 2013 Cooper Convertibles count COOPER ROADSTER complaints (2 and 3);
+    2011 and 2014 Cooper Convertibles name COOPER ROADSTER from the years either side. Leaving those names out, as
+    for ratings, lets the general-name rules count COOPER or COOPER S instead (mostly hardtops; in 2014-2015 the new
+    Hardtop generation): measured on the VIN patterns, 2011-2014 Cooper Convertible complaints 0-3 -> 34-83 and a
+    2015 Cooper S Roadster 6 recalls and 74 complaints. Not done; it needs the same decision as the Hardtop's.
+  - Base-version names for another version (COOPER CONVERTIBLE for a Cooper S Convertible, COOPER COUNTRYMAN of
+    2011-2013 for a JCW Countryman) are neither counted nor related; JOHN COOPER WORKS (recalls 2015-2016) is not
+    matched to series JCW.
+  - "One of these" from the body rule can list other models' names (it listed Clubman, Countryman, Hardtop and Paceman
+    versions for MINI Coupes and 2016 Cooper S Convertibles); MINI ratings now leave those names out, recalls,
+    complaints and other makes do not.
