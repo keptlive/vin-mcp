@@ -450,3 +450,19 @@ test('the long-version sibling needs the length word first: YUKON beside YUKON X
   const y = resolveSourceList('recalls', facts(xl, ['Yukon', 'Yukon XL']), list(['YUKON', 'YUKON XL']), now, () => [], true);
   assert.deepEqual([y.names, y.general, y.siblings], [['YUKON XL'], [], ['YUKON']]);
 });
+
+test('rating bodies: SUV, wagon and hatchback do not rule each other out; sedans, coupes and convertibles still do', () => {
+  // vPIC calls the Crosstrek an SUV, NHTSA rates it as "SW"; the Golf R a hatchback, NHTSA a bare "4 DR"
+  const crosstrek = facts({ year: 2026, make: 'SUBARU', model: 'Crosstrek', trim: 'Wilderness', body: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)', drive: 'AWD/All-Wheel Drive' });
+  const sw = readVariant('2026 SUBARU CROSSTREK WILDERNESS SW N/A AWD', crosstrek, { names: ['CROSSTREK'] });
+  assert.deepEqual([sw.fits, exactVariant(sw)], [true, false]);
+  const golf = facts({ year: 2027, make: 'VOLKSWAGEN', model: 'Golf R', body: 'Hatchback/Liftback/Notchback', doors: 4, vtype: 'PASSENGER CAR', drive: 'AWD/All-Wheel Drive' });
+  const dr = readVariant('2027 VOLKSWAGEN GOLF R 4 DR ICE AWD', golf, { names: ['GOLF R'] });
+  assert.deepEqual([dr.fits, exactVariant(dr)], [true, false]);
+  // a hatchback VIN still takes the "5 HB" version as exact, and a sedan never the "5 HB"
+  const hb = facts({ year: 2012, make: 'MAZDA', model: 'Mazda3', body: 'Hatchback/Liftback/Notchback', doors: 5, vtype: 'PASSENGER CAR', drive: 'FWD/Front-Wheel Drive' });
+  assert.equal(exactVariant(readVariant('2012 Mazda Mazda3 5 HB FWD', hb, { names: ['MAZDA3'] })), true);
+  const sedan = facts({ year: 2012, make: 'MAZDA', model: 'Mazda3', body: 'Sedan/Saloon', doors: 4, vtype: 'PASSENGER CAR', drive: 'FWD/Front-Wheel Drive' });
+  assert.equal(readVariant('2012 Mazda Mazda3 5 HB FWD', sedan, { names: ['MAZDA3'] }).fits, false);
+  assert.equal(readVariant('2026 SUBARU CROSSTREK SW N/A AWD', sedan, { names: ['CROSSTREK'] }).fits, false);
+});
