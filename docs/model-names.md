@@ -233,6 +233,15 @@ cars in that copy (356,850 of 1,745,214). Without them, on the same hold-out: ma
 a median of 76, this branch for 99.8% with a median of 118, still 100.0% the same make and model and 99.9% the same
 series; answers on fewer than 5 cars rise from 15 to 23. The counts fall by about a fifth; the comparison holds.
 
+Weight series (review round 4), on the same copy without the dropped platforms, every listing scored by the decoded
+weight series of its own VIN where both are known: main shows another weight series in 254 hold-out answers [264]
+(82.3% of such listings of the VIN's own weight series); the first version of this change in 0 [2]; the final
+version in 0 [0], 100.0% of 27,098 listings [26,755]. Pickups and vans (771 hold-out VINs, as their decode says):
+median 179 comparables [202]. Three of the 5,000 now get "no comparable cars" instead of a mix (no comparables:
+hold-out 5 [6], first version 4 [4], main 8 [9]): a 2011 Ram Chassis Cab whose 3 listings were all of other weight
+series, a 2001 Express with 1 of 2, a 2025 Chevrolet 4500HG. No answer needed the wider model years or "few cars"
+notes on this sample.
+
 Named cases (main -> this branch; recalls, complaints): 2020 Silverado 1500 crew cab 4WD (the dealer-listing VIN above)
 0 -> 12 campaigns, 0 -> 763 complaints, rated as a crew cab 4WD (NHTSA lists no plain SILVERADO for 2020); 2014
 Silverado 1500: 14 -> 20 (6 under SILVERADO 1500 + 14 under SILVERADO), 124 -> 1,563 (1,439 + 124); 2020 RAV4 hybrid:
