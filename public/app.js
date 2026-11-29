@@ -497,6 +497,9 @@ function renderCampaigns(r, check = '') {
     badge.className = incomplete || rec?.related_campaigns_found === true || rec?.related_campaigns_found === null || nameUnused || rec?.set_aside?.count ? 'count-badge' : 'count-badge count-green';
     $('#recalls-body').innerHTML = (incomplete
       ? '<div class="empty-state">No campaigns were found under the names that could be checked; part of the lookup could not be checked, so the count may be incomplete. Check your VIN at NHTSA for unrepaired recalls.</div>'
+      // Set aside (lib/campaign-text.mjs): filed under this name, but NHTSA's text names only other versions.
+      : rec?.set_aside?.count
+      ? `<div class="empty-state">None counted for this version. NHTSA files ${esc(rec.set_aside.count)} campaign${rec.set_aside.count === 1 ? '' : 's'} for this make, model and year under this name whose text names only other versions; ${rec.set_aside.count === 1 ? 'it is' : 'they are'} listed below and not counted.${rec?.related_campaigns_found === true ? ' NHTSA also lists campaigns under related model names below.' : ''} Check your VIN at NHTSA for unrepaired recalls.</div>`
       : rec?.related_campaigns_found === true
       ? '<div class="empty-state">No campaigns are filed under this exact make, model and year. NHTSA lists campaigns under related model names below. Check your VIN at NHTSA for unrepaired recalls.</div>'
       : nameUnused ? '<div class="empty-state">No campaigns are filed under this exact make, model and year. NHTSA has never filed a recall under this model name, so campaigns for this vehicle may be listed under another name. Check your VIN at NHTSA for unrepaired recalls.</div>'

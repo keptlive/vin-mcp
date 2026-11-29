@@ -183,6 +183,10 @@ test('web report and car sheet: campaigns NHTSA\'s text gives to other versions 
   assert.match(body, /<h3>Not counted · 1 campaign for other versions<\/h3>/);
   assert.match(body, /NHTSA&#39;s campaign text names the Promaster 2500 and 3500 only|NHTSA's campaign text names the Promaster 2500 and 3500 only/);
   assert.match(body, /Campaign:<\/span> 19V333000 \(filed as PROMASTER\)/);
+  // the zero says what is true: none counted for this version, one filed for other versions, listed below (round 6)
+  assert.match(body, /None counted for this version\. NHTSA files 1 campaign for this make, model and year under this name whose text names only other versions; it is listed below and not counted\./);
+  assert.doesNotMatch(body, /No campaigns found for this make, model and year/);
+  assert.equal(els.get('#recall-count').textContent, '0');
   // the car sheet: the count, and how many are not counted and why
   const {sheet} = loadSheet();
   const out = sheet.html(report(links, {vehicle: {year: 2015, make: 'RAM', model: 'Promaster 1500', body_class: 'Cargo Van'}, recalls})).body;

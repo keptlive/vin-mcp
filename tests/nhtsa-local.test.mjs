@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { getRecalls, getComplaints, getSafetyRatings, getRelatedModelRecalls } from '../lib/nhtsa.mjs';
 import { closeNhtsaLocal, localDataFallbackReason, localComplaintModels, localRatingModels, STALE_DAYS } from '../lib/nhtsa-local.mjs';
 import { nhtsaSourceNames } from '../lib/source-names.mjs';
+import { mergeComplaintAnswers, withGeneralComplaints, withSiblingComplaints } from '../lib/reports.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 let dir, files;
@@ -202,22 +203,28 @@ test('complaints, live first (NHTSA_COMPLAINTS_FIRST=live): the live list while 
   assert.deepEqual([neither.available, neither.data_source.source], [false, 'nhtsa_api']);
 });
 
-test('complaints: an older owner report NHTSA files as one row per problem is one complaint (1995 GMC Sierra: 284 rows, 261 complaints)', async () => {
-  // As NHTSA's file and API give complaint 506191 (1995 GMC Sierra): four rows, one per problem, one owner report.
+test('complaints are counted by rows, as the NHTSA file and API count them; across names only a row given twice is dropped (review round 6)', async () => {
+  // As NHTSA's file and API give complaint 506191 (1995 GMC Sierra): one row per problem it lists, each counted, as
+  // NHTSA's own API counts them (GMC SIERRA 1995: 319 rows, the API's count).
   const row = (odi, components, summary, extra = {}) => ({ odiNumber: odi, components, summary, dateComplaintFiled: '07/15/1996', dateOfIncident: '07/08/1996',
     crash: false, fire: false, numberOfInjuries: 0, numberOfDeaths: 0, ...extra });
-  const live = async () => json({ count: 6, results: [
-    row(506191, 'STEERING', 'POWER STEERING FAILED.'), row(506191, 'VEHICLE SPEED CONTROL', 'ACCELERATOR PEDAL STICKS.', { crash: true, numberOfInjuries: 1 }),
-    row(506191, 'SEATS', 'PASSENGER SEAT LOOSE.', { numberOfInjuries: 1 }), row(506191, 'STEERING', 'POWER STEERING FAILED.'),
-    row(700001, 'ENGINE', 'STALLS.'), row(700002, 'ENGINE', 'STALLS AGAIN.', { fire: true }) ] });
-  const r = await getComplaints('GMC', 'SIERRA', 1995, { file: join(dir, 'absent.db'), fetch: live, now: NOW, first: 'live' });
-  assert.equal(r.count, 3);
-  assert.deepEqual(r.complaints.map(c => c.odi_number), [506191, 700001, 700002]);
-  const one = r.complaints[0];
-  assert.deepEqual([one.component, one.summary, one.crash, one.injuries, one.problems],
-    ['STEERING,VEHICLE SPEED CONTROL,SEATS', 'POWER STEERING FAILED. / ACCELERATOR PEDAL STICKS. / PASSENGER SEAT LOOSE.', true, 1, 4]);
-  // injuries once per complaint, not once per row
-  assert.deepEqual(r.summary, { crashes: 1, fires: 1, injuries: 1, deaths: 0 });
+  const rows = [row(506191, 'STEERING', 'POWER STEERING FAILED.'), row(506191, 'VEHICLE SPEED CONTROL', 'ACCELERATOR PEDAL STICKS.', { crash: true, numberOfInjuries: 1 }),
+    row(506191, 'SEATS', 'PASSENGER SEAT LOOSE.', { numberOfInjuries: 1 }), row(700001, 'ENGINE', 'STALLS.'), row(700002, 'ENGINE', 'STALLS AGAIN.', { fire: true })];
+  const r = await getComplaints('GMC', 'SIERRA', 1995, { file: join(dir, 'absent.db'), fetch: async () => json({ count: 5, results: rows }), now: NOW, first: 'live' });
+  assert.deepEqual([r.count, r.complaints.map(c => c.odi_number), r.complaints.some(c => 'problems' in c)], [5, [506191, 506191, 506191, 700001, 700002], false]);
+  assert.deepEqual(r.summary, { crashes: 1, fires: 1, injuries: 2, deaths: 0 });   // per row, as main and NHTSA
+  // a second name (SIERRA 1500): a row it shares with SIERRA word for word is that row once; a row of the same
+  // complaint number with another problem, and any other row, are added
+  const other = await getComplaints('GMC', 'SIERRA 1500', 1995, { file: join(dir, 'absent.db'), now: NOW, first: 'live', fetch: async () => json({ count: 3, results: [
+    row(700001, 'ENGINE', 'STALLS.'), row(506191, 'ELECTRICAL SYSTEM', 'DASH LIGHTS OUT.'), row(800001, 'BRAKES', 'PEDAL TO FLOOR.')] }) });
+  const both = mergeComplaintAnswers([r, other], ['SIERRA', 'SIERRA 1500']);
+  assert.deepEqual([both.count, both.complaints.filter(c => c.odi_number === 506191).length, both.summary.injuries], [7, 4, 2]);
+  // the same rule for the general name added to the specific one, and for a battery-electric vehicle's plain name
+  const spec = { ...other, complaints: other.complaints.map(c => ({ ...c })) };
+  const g = withGeneralComplaints(spec, ['SIERRA 1500'], ['SIERRA'], [r]);
+  assert.deepEqual([g.count, g.count_by_name.specific.count, g.count_by_name.general.count], [7, 3, 4]);
+  const sib = withSiblingComplaints(other, ['SIERRA'], [r]);
+  assert.deepEqual([sib.count, sib.related_models.count, sib.related_models.models[0].count], [3, 4, 4]);
 });
 
 test('the refresh can check a new file through the site code: lookups take another file; known answers fail closed', async () => {

@@ -106,6 +106,19 @@ test('comparison: a range of EPA configurations is shown as a range; the transmi
  assert.match(row,/22-25 MPG \(range of EPA configurations\)<\/td>/);
 });
 
+test('the comparison says a zero with campaigns set aside is this version\'s only (review round 6)',async()=>{
+ // JN1CV6APXBM502056 (a dealer listing): 2011 Infiniti G37 sedan, 0 counted, 11V538000 set aside (it names the G37 Coupe only)
+ const reports=[{vin:'JN1CV6APXBM502056',vehicle:{year:2011,make:'INFINITI',model:'G37'},recalls:{available:true,count:0,recalls:[],set_aside:{count:1,recalls:[]}}},
+  {vin:'1HGCM82633A004352',vehicle:{year:2003,make:'HONDA',model:'Accord'},recalls:{available:true,count:0,recalls:[]}}];
+ const w=workspace({compare:async()=>({note:'n',results:reports.map(report=>({vin:report.vin,report}))}),__window:{print(){}}});
+ for(const s of w.sections)s.hidden=s.id!=='compare';
+ w.get('#vins').value=reports.map(r=>r.vin).join(' ');
+ await w.get('#compare-form').onsubmit({preventDefault(){},submitter:w.get('#compare-form button')});
+ const row=w.get('#compare-result').innerHTML.split('</tr>').find(r=>/Model-year recall campaigns/.test(r));
+ assert.match(row,/0 for this version \(1 for other versions, not counted\)/);
+ assert.match(row,/<td>0<\/td>/);
+});
+
 for(const evidence of ['communications','investigations'])test('a late '+evidence+' response cannot replace a newer evidence search',async()=>{
  const a=deferred(),b=deferred();let calls=0;
  const next=()=>++calls===1?a.promise:b.promise;

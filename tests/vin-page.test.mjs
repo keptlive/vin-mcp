@@ -50,6 +50,18 @@ test('an exact-name zero is not stated bare when related NHTSA names carry campa
   assert.match(plain, /0 recall campaigns and 60 NHTSA complaints for this model year\./);
 });
 
+test('a zero with campaigns set aside says none counted for this version and how many NHTSA files for others (review round 6)', () => {
+  // JN1CV6APXBM502056 (a dealer listing): 2011 Infiniti G37 sedan; 11V538000 is filed under G37 but names the G37 Coupe only
+  const setAside = {count: 1, recalls: [{campaign_number: '11V538000', nhtsa_model: 'G37', text_check: {result: 'set_aside', basis: 'body', reason: "NHTSA's campaign text names the G37 Coupe only"}}]};
+  const recalls = {available: true, count: 0, recalls: [], set_aside: setAside, related_campaigns_found: false, related_models: {available: true, count: 0, models: []}};
+  const fact = Object.fromEntries(vinFacts({...report, recalls}).facts)['Recall campaigns for this model year'];
+  assert.equal(fact, 'None counted for this version; NHTSA files 1 campaign under this name whose text names only other versions, listed in the full report and not counted');
+  assert.doesNotMatch(fact, /never filed/);
+  const html = renderVinPage(template, {...report, recalls});
+  assert.doesNotMatch(html, /0 recall campaigns/);
+  assert.doesNotMatch(html, /NHTSA has never filed a campaign under this name/);
+});
+
 test('values from upstream are escaped', () => {
   const html = renderVinPage(template, {...report, vehicle: {...report.vehicle, trim: '<script>alert(1)</script>"'}});
   assert.equal(html.includes('<script>alert(1)'), false);
