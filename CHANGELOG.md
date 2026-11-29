@@ -1,6 +1,21 @@
 # Changelog
 
-## 1.8.0 (not yet released)
+## 1.9.0 (not yet released)
+
+- **Each source's own model name**: recalls, complaints, 5-Star ratings, fuel economy and prices are looked up under
+  the names each source files the decoded vehicle under (weight series, cab, length, drive, powertrain, body, doors,
+  and a reviewed list of renamed models), not under vPIC's model name alone. Before, a 2020 Silverado 1500 showed
+  0 recalls, 0 complaints and no rating. Each answer says which names it used and how the match was made. Rules,
+  measurements and open items: [docs/model-names.md](docs/model-names.md).
+- **Electric versions**: an electric version that NHTSA files under its own name (F-150 Lightning, Blazer EV) no
+  longer counts the data filed under the gasoline model's name; that data is shown as related.
+- **Recall campaign text**: a campaign whose NHTSA text names only other versions of the model is listed and not
+  counted; a long version (Escalade ESV, Yukon XL, Grand Cherokee L) counts a campaign filed under the plain name when
+  the text names it. Whenever the text leaves doubt, the campaign counts, as before.
+- **Price**: pickups, vans and chassis cabs are compared within their own weight series, and listings are decoded
+  with longer VIN descriptors (`scripts/market-decode.mjs`).
+
+## 1.8.0 (29 November 2026)
 
 Everything since 1.7.0 (October 2026), in short:
 
