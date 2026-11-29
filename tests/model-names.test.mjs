@@ -430,3 +430,10 @@ test('scan: a body the source names apart only in the years either side is not c
   // years whose neighbours never name the body apart (2016-2022): the body-less names stand
   assert.equal(resolveNames(facts({ ...glc, year: 2021, trim: 'GLC300 4MATIC' }), ['GLC 300', 'AMG GLC43'], { nearby: () => ['GLC 300'] }).match, 'exact');
 });
+
+test('version name: a hybrid VIN takes the year\'s one hybrid name even when it has a length word (2025 4Runner: 4RUNNER I-FORCE MAX HYBRID)', () => {
+  const runner = { year: 2025, make: 'TOYOTA', model: '4Runner', body: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)',
+    ev: 'HEV (Hybrid Electric Vehicle) - Level Unknown', FuelTypeSecondary: 'Electric' };
+  const r = resolveNames(facts(runner, ['4Runner', 'Tacoma', 'Tundra']), ['4RUNNER', '4RUNNER I-FORCE MAX HYBRID', 'TACOMA']);
+  assert.deepEqual([r.match, r.names, r.general], ['exact', ['4RUNNER I-FORCE MAX HYBRID'], ['4RUNNER']]);
+});
