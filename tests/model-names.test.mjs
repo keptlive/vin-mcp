@@ -417,6 +417,24 @@ test('scan: a shorter name without the body or duty word is the other vehicle wh
   assert.deepEqual([only.general, only.general_only], [['COOPER'], true]);
 });
 
+test('general_only never counts the plain nameplate of a vPIC electric model name that other powertrains share', async () => {
+  const { resolveSourceList } = await import('../lib/source-names.mjs');
+  const now = new Date('2026-11-27T00:00:00Z');
+  const list = names => ({ available: true, info: { file_date: '2026-11-26T05:00:00Z' }, names });
+  const kona = { year: 2021, make: 'HYUNDAI', model: 'Kona Electric', body: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)',
+    vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)', fuel: 'Electric', ev: 'BEV (Battery Electric Vehicle)' };
+  // vPIC also has a plain "Kona" that year (gasoline): KONA is shared, so "one of these", count unknown
+  const shared = resolveSourceList('recalls', facts(kona, ['Kona', 'Kona Electric']), list(['KONA', 'SONATA']), now, () => [], true);
+  assert.deepEqual([shared.match, shared.general_only, shared.general, shared.names], ['candidates', undefined, [], ['KONA']]);
+  // without vPIC's model list: not counted either, and the answer says the list was not checked
+  const unknownList = resolveSourceList('recalls', facts(kona, null), list(['KONA', 'SONATA']), now, () => [], true);
+  assert.equal(unknownList.general_only, undefined);
+  assert.ok(unknownList.unchecked?.includes('vpic_models'));
+  // the nameplate is electric only (no plain vPIC model of that name): the general name alone, counted
+  const own = resolveSourceList('recalls', facts(kona, ['Kona Electric']), list(['KONA', 'SONATA']), now, () => [], true);
+  assert.deepEqual([own.general_only, own.general], [true, ['KONA']]);
+});
+
 test('scan: a body the source names apart only in the years either side is not counted under the body-less names (2023 GLC Coupe)', () => {
   // vPIC's "GLC-Class Coupe", trim GLC300 4MATIC, 2023: NHTSA lists only GLC 300 and GLC 300 4MATIC (the new SUV's name)
   // for 2023, and names the coupe apart from 2024 on (GLC 300 4MATIC COUPE)
