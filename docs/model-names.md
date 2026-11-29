@@ -134,8 +134,15 @@ evidence from the local copies; add one only with the same.
 - **Prices** (`lib/market.mjs marketForVehicle`, the one entry for the web route and any later REST route or MCP tool):
   the price service decodes every dealer listing's VIN with the same local decoder (cached per VIN descriptor,
   positions 1-8 and 10-11) and matches the decoded make, model and model year, preferring the VIN's own vPIC Series
-  when 5 or more such cars are priced (note `other_series` otherwise). `match` says `vin_decoded` or `dealer_name`
-  (the dealers' own model text, as before: older price service, or too few decoded matches).
+  when 5 or more such cars are priced. Weight series (1500, 2500, 3500, 1/2 ton, Transit 350 HD ...) are never mixed
+  silently, and for a pickup or van (`work=1`, from the decode's body and vehicle type) not at all: the same weight
+  series under other series names first (`same_weight_series`), then model years +/-2 (`wider_years`), else the cars
+  there are (`few_same_series`), else no comparables (`series_not_listed`); a pickup or van whose weight series the
+  VIN does not give, listed in several, gets no price (`reason: "series_unknown"`). Other vehicles may include other
+  series, said with `other_series`, `series_used` and `series_unknown_cars`. `match` says `vin_decoded` or
+  `dealer_name` (the dealers' own model text, as before: older price service, or too few decoded matches; for a
+  pickup or van only dealer names of its own weight series). The Price tab decodes a VIN with the local vPIC copy
+  only, never NHTSA's live decoder; without a local decode it sends the browser's year, make and model.
 
 `/api/vin/{vin}/recalls`, `/complaints`, `/safety`, MCP `lookup_recalls` and full reports resolve the names on the
 decode with its checks applied (`sourceNamesFor`), once per decode: the answer is kept (up to 2,000 decodes, 30
