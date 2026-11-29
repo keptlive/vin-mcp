@@ -132,6 +132,13 @@ test('the rated version that fits the VIN leads; unknown details say "one of"; n
     transmission: { drive_type: '4WD/4-Wheel Drive/4x4' }, dimensions: {}, raw: { Series: '1500', BodyCabType: cab } });
   const crew = chooseRatingVariant(ratings, vinNameFacts(d('Crew/Super Crew/Crew Max')));
   assert.deepEqual([crew.overall, crew.variants[0].vehicle_id, crew.variant_match.match], [5, 2, 'exact']);
+  assert.equal(crew.variant_match.note, undefined);
+  // the drive filled in by the decode checks (NHTSA's decode gives none): the version is chosen by it, and the note says
+  // whose drive it is, never the VIN's own
+  const official = { ...d('Crew/Super Crew/Crew Max'), transmission: { drive_type: null } };
+  const filled = chooseRatingVariant(ratings, vinNameFacts(d('Crew/Super Crew/Crew Max'), official));
+  assert.deepEqual([filled.variants[0].vehicle_id, filled.variant_match.match], [2, 'exact']);
+  assert.match(filled.variant_match.note, /^Its drive is the drive mcp\.vin's decode checks give .*, not from this VIN\.$/);
   const both = { rated: true, overall: 5, variants: [v(1, '2020 Chevrolet Silverado 1500 PU/CC 4WD', 5), v(2, '2020 Chevrolet Silverado 1500 PU/RC 4WD', 4)] };
   const nocab = chooseRatingVariant(both, vinNameFacts(d(undefined)));
   assert.equal(nocab.variant_match.match, 'one_of');

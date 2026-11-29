@@ -135,7 +135,8 @@ evidence from the local copies; add one only with the same.
   description; a description without a drive is exact only when no fitting version states one), `one_of` (fits, but
   the VIN does not give some of it, or several fit; the note says whether they are all rated the same, or that the only
   fitting version may or may not be this one), `none_fit` (no version fits; NHTSA's first is shown and the note says
-  so) or `only_version`. The variant reader knows every word NHTSA writes in the ratings file (17,721 descriptions,
+  so) or `only_version`. A drive or powertrain word that fits only by what mcp.vin's decode checks filled in (from
+  NHTSA's test cars or EPA's configurations) is said so in the note, never presented as the VIN's own. The variant reader knows every word NHTSA writes in the ratings file (17,721 descriptions,
   model years 1990-2027, enumerated from the file): body codes (`C` = convertible since model year 2011, `HB` / `5 HB`
   / `3 HB` = hatchback, `SW` = wagon, `PU` = pickup, `PV` / `CV` / `MV` = passenger, cargo and mini van, `SUV`), doors
   (`2 DR`, `4-DR.`: since 2011 a bare door count is a closed car), cab codes (`PU/RC`, `PU/EC`, `PU/CC`), drive,
