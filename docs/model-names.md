@@ -18,12 +18,12 @@ classified by a small vocabulary that mirrors vPIC's own value names and judged 
 
 | Dimension | Source words | VIN field |
 | --- | --- | --- |
-| cab | REGULAR CAB, SUPERCAB, QUAD CAB, DOUBLE CAB, CREW CAB, SUPER CREW, CREWMAX, MEGA CAB; rating codes PU/RC, PU/EC, PU/CC | BodyCabType, else a cab named in Series2, Series or Trim (two that disagree: unknown) |
+| cab | REGULAR CAB, SUPERCAB, QUAD CAB, DOUBLE CAB, CREW CAB, SUPER CREW, CREWMAX, MEGA CAB; rating codes PU/RC, PU/EC, PU/CC and the cab word beside them ("Regular PU/RC", "Quad PU/EC") | BodyCabType, else a cab named in Series2, Series or Trim (two that disagree: unknown) |
 | length | L, EL, XL, MAX, ESV, LWB, EXT | the model or trim ("Navigator L", "Expedition MAX") |
 | drive | 2WD, 4X2, 4WD, 4X4, AWD, FWD, RWD, 4MATIC, XDRIVE, QUATTRO, 4MOTION | DriveType, else one drive word in the series or trim ("GLE450 4MATIC") |
 | powertrain | HYBRID, HEV, PLUG-IN HYBRID, PHEV, 4XE, ENERGI, EV, BEV, ELECTRIC, GAS, DIESEL | fuel type and ElectrificationLevel; a gasoline decode that says nothing about electrification may still be a hybrid (unknown), never an EV |
 | body, doors | SEDAN, COUPE, CONVERTIBLE, HATCHBACK, WAGON, SUV, CHASSIS CAB, CUTAWAY; 2-DOOR, 4DR | BodyClass, Doors |
-| weight series, duty | 1500, 2500, 3500 (all vehicles); 150, 250, 350 (trucks and vans only: on a car "GLE 350" is a model number); HD, SD | a weight number or ton rating in the model, series or trim; GVWR class (light up to class 2G, heavy from class 3) |
+| weight series, duty | 1500, 2500, 3500 (all vehicles but motorcycles, where a number is the engine size: "Vulcan 1500"); 150, 250, 350 (trucks and vans only: on a car "GLE 350" is a model number); HD, SD | a weight number or ton rating in the model, series or trim; GVWR class (light up to class 2G, heavy from class 3). A model that is only a number (Chevrolet's "4500" low-cab-forward truck) is not NHTSA's "4500HD": HD then needs the decode's own words |
 | generation | CLASSIC (Ram 1500 Classic) | assembly plant: Warren built the Classic, Sterling Heights the new truck (as lib/fueleconomy-match.mjs) |
 | other words | anything else ("300" in C 300, "TRX", "POLICE INTERCEPTOR") | pinned only when the VIN's series or trim says that word |
 
@@ -65,16 +65,29 @@ Per source (NHTSA recalls, complaints, 5-Star ratings; EPA for renamed models; t
 - **a model given as two names**: vPIC's "Caravan/Grand Caravan" is resolved once per name; the same exact names for
   both stand, otherwise the names of both are "one of these" with the model unknown. Such a model never takes a
   shorter name.
+- **a bracketed model name**: "Prius Prime (PHEV)", "Giulia (952)" and "NSS250 (Reflex)" match the source's name without
+  the bracket. When another vPIC model of the make and year has the same name without its bracket ("VT750 (Shadow Aero
+  750)" beside "VT750 (Shadow Spirit 750)"), NHTSA's VT750 is several vehicles' name: "one of these"
+  (`rule: "shared_name"`, `unknown: ["name"]`), not counted. Without vPIC's list this is not used (unchecked).
 - **a body the model names**: when the decoded model names its body ("EQS-Class SUV") and the source has names with
-  that body word (EQS SUV 450 4MATIC), the names without it (EQS 450+, the sedan) are another body and not used.
+  that body word (EQS SUV 450+), the names without it (EQS 450+, the sedan) are another body and not used. When the
+  source names that body apart only in the model years either side, the names without it may be another body's: "one
+  of these" (`rule: "body_apart"`), not counted. A 2023 "GLC-Class Coupe" (the older coupe) finds only GLC 300 and GLC
+  300 4MATIC for 2023, where GLC 300 4MATIC first appears with the new SUV, and NHTSA files coupes as GLC 300 4MATIC
+  COUPE from 2024 on. A shorter general name without a body or duty word of the decoded model (GENESIS for a "Genesis
+  Coupe", COOPER for a "Cooper Convertible", JETTA for a "Jetta SportWagen", NPR for an "NPR-HD") beside the source's
+  name with that word is the other body or the lighter model: related, not counted. With no such name it stays the
+  general name, as above.
 - **battery-electric**: when the decode's fuel type or electrification says battery-electric and the source has the
   vehicle's own name that year (EQUINOX EV, F-150 LIGHTNING BEV), the plain name (EQUINOX, F-150) is the combustion
   model sharing the nameplate: related (`match: "plain_name"`), never counted. When the year's list has only the plain
   name for a vPIC model whose name states the powertrain ("Kona Electric" -> KONA), the plain name is "one of these"
   (the nameplate it shares with the model's other powertrains), unless vPIC has no plain model of that name for the
-  make and year (an electric-only nameplate): then it stays the general name alone. A long version is treated the same
-  way (YUKON beside YUKON XL is a sibling). Hybrids and plug-ins keep the plain name as general, and a hybrid VIN never
-  takes the gasoline version's name beside its own (2026 Accord hybrid: ACCORD HYBRID, not ACCORD SEDAN).
+  make and year (an electric-only nameplate): then it stays the general name alone. A long version beside its own name
+  is treated the same way (YUKON beside YUKON XL is a sibling); with only the plain name listed, the length is a
+  qualifier the decode states, so the plain name is the general name alone (NAVIGATOR for a 2027 Navigator L, YUKON
+  for a 2027 Yukon XL's complaints). Hybrids and plug-ins keep the plain name as general, and a hybrid VIN never takes
+  the gasoline version's name beside its own (2026 Accord hybrid: ACCORD HYBRID, not ACCORD SEDAN).
 - **vPIC's model list not available** (dataset off, missing, unreadable or being replaced): every step that needs it
   is skipped (names that add a word of the VIN's trim, a passed-over name beside one that adds another kind of word,
   the version-name rule) and the answer says so (`unchecked: ["vpic_models"]`, note); the counts carry
@@ -222,13 +235,11 @@ model check fixed it (3 answers). The third draw, on the final code, found 0.
 The general name, hand-checked the same way (30 answers where it adds to the count, drawn twice from the hold-out):
 no general name that is not the vehicle's family. A first version of the guard let a 2023 Elantra with trim "N Line"
 take ELANTRA N (fixed by the longer-model rule above) and counted EQS 450+ as the family of EQS 450 4MATIC (fixed by
-the "+" rule). Electric versions that share a nameplate (Equinox EV, Blazer EV, F-150 Lightning) no longer count the
+the "+" rule; since review round 4 "+" stays on its number, so the EQS 450+ is NHTSA's EQS 450+). Electric versions that share a nameplate (Equinox EV, Blazer EV, F-150 Lightning) no longer count the
 plain name (21 hold-out answers and 16 of the first half changed): Equinox EV complaints 101 -> 12 (89 related),
 Blazer EV 139 -> 78 (61), F-150 Lightning campaigns 24 -> 11 (13) and complaints 543 -> 115 (428). Owners of those VIN
 patterns do file 25 of 61, 29 of 102 and 16 of 92 complaints under the plain name; those are in the related list.
 
 Still missing after the change (hold-out): model year 2027 cars NHTSA has no complaints or ratings for yet (Equinox,
 Traverse, Acadia, Sentra, CX-5, Civic, K4); heavy-duty trucks and vans EPA does not rate and NHTSA rarely does
-(F-250, F-350, F-550, Transit, Ram 3500); BMW's 2025-2026 X3 under EPA's new names; a 2023 EQS whose trim says
-"EQS 450+" (rear drive) but whose checked decode says all-wheel drive is filed as EQS 450 4MATIC ("+" is not read
-as a word).
+(F-250, F-350, F-550, Transit, Ram 3500); BMW's 2025-2026 X3 under EPA's new names.

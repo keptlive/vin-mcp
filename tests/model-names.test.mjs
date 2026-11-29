@@ -437,3 +437,16 @@ test('version name: a hybrid VIN takes the year\'s one hybrid name even when it 
   const r = resolveNames(facts(runner, ['4Runner', 'Tacoma', 'Tundra']), ['4RUNNER', '4RUNNER I-FORCE MAX HYBRID', 'TACOMA']);
   assert.deepEqual([r.match, r.names, r.general], ['exact', ['4RUNNER I-FORCE MAX HYBRID'], ['4RUNNER']]);
 });
+
+test('the long-version sibling needs the length word first: YUKON beside YUKON XL, not 4RUNNER beside 4RUNNER I-FORCE MAX HYBRID', async () => {
+  const { resolveSourceList } = await import('../lib/source-names.mjs');
+  const list = names => ({ available: true, info: { file_date: '2026-11-26T05:00:00Z' }, names });
+  const now = new Date('2026-11-27T00:00:00Z');
+  const runner = { year: 2025, make: 'TOYOTA', model: '4Runner', body: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)',
+    ev: 'HEV (Hybrid Electric Vehicle) - Level Unknown', FuelTypeSecondary: 'Electric' };
+  const r = resolveSourceList('complaints', facts(runner, ['4Runner', 'Tacoma']), list(['4RUNNER', '4RUNNER I-FORCE MAX HYBRID']), now, () => [], true);
+  assert.deepEqual([r.names, r.general, r.siblings], [['4RUNNER I-FORCE MAX HYBRID'], ['4RUNNER'], undefined]);
+  const xl = { year: 2024, make: 'GMC', model: 'Yukon XL', body: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)' };
+  const y = resolveSourceList('recalls', facts(xl, ['Yukon', 'Yukon XL']), list(['YUKON', 'YUKON XL']), now, () => [], true);
+  assert.deepEqual([y.names, y.general, y.siblings], [['YUKON XL'], [], ['YUKON']]);
+});
