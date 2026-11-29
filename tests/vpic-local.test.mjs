@@ -208,12 +208,14 @@ test('2020 Accent: test vehicles do not settle the transmission when EPA lists m
   assert.equal(checkedDecode(d, r).transmission.type, 'Continuously Variable Transmission (CVT)');
 });
 
-test('vpicMakeModelNames: vPIC\'s own model names of a make, any spelling of the make; [] without the dataset', () => {
+test('vpicMakeModelNames: vPIC\'s own model names of a make, any spelling of the make; null without the dataset', () => {
   assert.deepEqual(vpicMakeModelNames('TOYOTA', {file: DB}).sort(), ['Corolla', 'GR COROLLA']);
   assert.deepEqual(vpicMakeModelNames('toyota', {file: DB}).sort(), ['Corolla', 'GR COROLLA']);
   assert.deepEqual(vpicMakeModelNames('NO SUCH MAKE', {file: DB}), []);
   // with a model year: the models the make's VIN patterns decode for that year (else the year before, else all years)
   // (the fixture holds only 2023 Toyota patterns, both models: 2024 takes 2023's, 2010 falls back to all years)
   for (const y of [2023, 2024, 2010]) assert.deepEqual(vpicMakeModelNames('TOYOTA', {file: DB, year: y}).sort(), ['Corolla', 'GR COROLLA'], String(y));
-  assert.deepEqual(vpicMakeModelNames('TOYOTA', {file: join(dir, 'missing.db')}), []);
+  // not available (missing, unreadable, switched off): null, so the caller knows nothing was checked
+  assert.equal(vpicMakeModelNames('TOYOTA', {file: join(dir, 'missing.db')}), null);
+  assert.equal(vpicMakeModelNames('TOYOTA', {file: null}), null);
 });

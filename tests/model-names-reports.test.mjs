@@ -77,7 +77,8 @@ test('the only name NHTSA uses (PROMASTER for a Promaster 2500) is counted as th
     assert.ok(!r.related_models.models.some(m => m.nhtsa_model === 'PROMASTER'), 'the general name is not also related');
     const broken = await modelYearRecalls('CHEVROLET', 'Silverado', 2020, exact(['SILVERADO 1500'], { general: ['BROKEN'] }));
     assert.deepEqual([broken.count, broken.count_by_name.general], [2, { names: ['BROKEN'], count: null }]);
-    assert.match(broken.count_note, /2 campaigns filed under SILVERADO 1500; those under BROKEN \(all versions\) could not be checked\./);
+    assert.match(broken.count_note, /2 campaigns filed under SILVERADO 1500; those under BROKEN \(all versions\) could not be checked, so the count may be incomplete\./);
+    assert.equal(broken.incomplete, true);                                                   // never shown as a plain (or green) count
   } finally { s.restore(); }
 });
 

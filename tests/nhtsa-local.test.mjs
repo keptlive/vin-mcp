@@ -223,7 +223,9 @@ test('the names each local copy lists for a make and year, and a VIN resolved am
   assert.deepEqual(localComplaintModels('honda', 2024, { file: files.complaints }).models, ['CR-V']);
   assert.deepEqual(localComplaintModels('HONDA', 1999, { file: files.complaints }).models, []);
   assert.deepEqual(localRatingModels('HONDA', 2024, { file: files.ratings }).models, ['CR-V', 'PILOT']);
-  const opts = { recalls: { file: files.recalls }, complaints: { file: files.complaints }, ratings: { file: files.ratings }, now: NOW };
+  // vPIC's model lists of the fixture's makes (one list for all: only membership is read); null below: not available
+  const VPIC = ['CR-V', 'CR-V Hybrid', 'CR-V Sport', 'Pilot', 'Equinox', 'Equinox EV', 'F-150', 'Ariya Hatchback', 'EQS-Class Sedan', 'Kona', 'Kona Electric', 'Ioniq 5'];
+  const opts = { recalls: { file: files.recalls }, complaints: { file: files.complaints }, ratings: { file: files.ratings }, now: NOW, makeModels: VPIC };
   const hybrid = { vehicle: { year: 2024, make: 'HONDA', model: 'CR-V', body_class: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)' },
     engine: { fuel_type: 'Gasoline', ev_type: 'Strong HEV (Hybrid Electric Vehicle)' }, transmission: {}, dimensions: {}, raw: {} };
   const n = nhtsaSourceNames(hybrid, opts);
@@ -234,12 +236,14 @@ test('the names each local copy lists for a make and year, and a VIN resolved am
   const y25 = nhtsaSourceNames({ ...hybrid, vehicle: { ...hybrid.vehicle, year: 2025 } }, opts);
   assert.deepEqual([y25.recalls.names, y25.recalls.nearby_years], [['CR-V HYBRID'], true]);
   assert.match(y25.recalls.note, /in the model years either side .*nothing is listed under that name for 2025/);
-  // a longer vPIC name NHTSA has never used for the make: the source's name that is its leading words is the general
-  // name (counted with it), for recalls and complaints; never for ratings
+  // a longer vPIC name NHTSA has never used for the make, whose left-out word is no qualifier the decode states
+  // (SPORT, like the reviewer's LIMITED and PLAY): another vehicle may share the shorter name, so "one of these",
+  // never counted (count unknown, not zero); for recalls and complaints; never for ratings
   const sport = nhtsaSourceNames({ ...hybrid, vehicle: { ...hybrid.vehicle, model: 'CR-V Sport' }, engine: { fuel_type: 'Gasoline' } }, opts);
-  assert.deepEqual([sport.recalls.general_only, sport.recalls.general, sport.recalls.rule], [true, ['CR-V'], 'shorter_name']);
-  assert.match(sport.recalls.note, /never used the name CR-V Sport for this make: it files the model under CR-V/);
-  assert.deepEqual([sport.complaints.general_only, sport.complaints.general], [true, ['CR-V']]);
+  assert.deepEqual([sport.recalls.match, sport.recalls.names, sport.recalls.general, sport.recalls.general_only, sport.recalls.rule, sport.recalls.unknown],
+    ['candidates', ['CR-V'], [], undefined, 'shorter_name', ['name']]);
+  assert.match(sport.recalls.note, /never used the name CR-V Sport for this make\. It may file this vehicle under CR-V, a name other vehicles share \(SPORT is not a version the VIN decode states\), so those are not counted\./);
+  assert.deepEqual([sport.complaints.match, sport.complaints.names, sport.complaints.general_only], ['candidates', ['CR-V'], undefined]);
   assert.equal(sport.ratings.general_only, undefined);
   // a shorter name that leaves out only a qualifier the decode states (HYBRID of a "CR-V Hybrid") is the same model with
   // all its versions, even where the source uses the longer name in other years
