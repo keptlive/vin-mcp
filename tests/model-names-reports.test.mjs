@@ -125,6 +125,29 @@ test('complaints: the resolved name and the general name count together, one per
   } finally { s.restore(); }
 });
 
+test('rated versions that differ only by NHTSA\'s release words are "one of these", never exact (2024 Carnival, 2026 Encore GX)', () => {
+  const v = (id, description, overall) => ({ vehicle_id: id, description, overall, frontal_driver: overall });
+  // KNDNE5H32R6420646 and KNDNC5H36R6316604 (dealer listings) as decoded: 2024 Kia Carnival, Minivan, 4x2
+  const carnival = { vehicle: { year: 2024, make: 'KIA', model: 'Carnival', trim: 'SX, SX Prestige', body_class: 'Minivan', vehicle_type: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)' },
+    engine: { fuel_type: 'Gasoline' }, transmission: { drive_type: '4x2' }, dimensions: {}, raw: { Trim: 'SX, SX Prestige' } };
+  const kr = { rated: true, make: 'KIA', model: 'CARNIVAL', overall: null, variants: [v(1, '2024 Kia Carnival PV FWD', null), v(2, '2024 Kia Carnival PV Later Release FWD', 5)] };
+  const k = chooseRatingVariant(kr, vinNameFacts(carnival), { names: ['CARNIVAL'], make: 'KIA' });
+  assert.deepEqual([k.variant_match.match, k.variant_match.fitting, k.variant_match.unknown], ['one_of', [1, 2], ['release']]);
+  assert.match(k.variant_match.note, /this is one of 2 rated versions \(2024 Kia Carnival PV FWD; 2024 Kia Carnival PV Later Release FWD\)\./);
+  // KL4AMDSL2TB311732 (a dealer listing) as decoded: 2026 Buick Encore GX, SUV, FWD; the AWD versions do not fit
+  const encore = { vehicle: { year: 2026, make: 'BUICK', model: 'Encore GX', trim: 'Sport Touring', body_class: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)',
+    vehicle_type: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)' }, engine: { fuel_type: 'Gasoline' }, transmission: { drive_type: 'FWD/Front-Wheel Drive' }, dimensions: {}, raw: { Trim: 'Sport Touring' } };
+  const er = { rated: true, make: 'BUICK', model: 'ENCORE GX', overall: null, variants: [v(11, '2026 BUICK ENCORE GX SUV N/A FWD', null), v(12, '2026 BUICK ENCORE GX SUV N/A FWD EARLY RELEASE', 5),
+    v(13, '2026 BUICK ENCORE GX SUV N/A AWD', null), v(14, '2026 BUICK ENCORE GX SUV N/A AWD EARLY RELEASE', 5)] };
+  const e = chooseRatingVariant(er, vinNameFacts(encore), { names: ['ENCORE GX'], make: 'BUICK' });
+  assert.deepEqual([e.variant_match.match, e.variant_match.fitting, e.variant_match.unknown, e.variants.slice(0, 2).map(x => x.vehicle_id)], ['one_of', [11, 12], ['release'], [11, 12]]);
+  assert.match(e.variant_match.note, /^The VIN decode does not give .+: this is one of 2 rated versions \(2026 BUICK ENCORE GX SUV N\/A FWD; 2026 BUICK ENCORE GX SUV N\/A FWD EARLY RELEASE\)\.$/);
+  // a release version alone: the only one that fits, which may or may not be this vehicle's (as before)
+  const one = chooseRatingVariant({ ...er, variants: [er.variants[1], er.variants[3]] }, vinNameFacts(encore), { names: ['ENCORE GX'], make: 'BUICK' });
+  assert.deepEqual([one.variant_match.match, one.variant_match.fitting, one.overall], ['one_of', [12], 5]);
+  assert.match(one.variant_match.note, /NHTSA's only rated version that fits is 2026 BUICK ENCORE GX SUV N\/A FWD EARLY RELEASE, which may or may not be this vehicle's\.$/);
+});
+
 test('the rated version that fits the VIN leads; unknown details say "one of"; none fitting says so', () => {
   const v = (id, description, overall) => ({ vehicle_id: id, description, overall, frontal_driver: overall });
   const ratings = { rated: true, overall: 4, variants: [v(1, '2020 Chevrolet Silverado 1500 PU/RC 2WD', 4), v(2, '2020 Chevrolet Silverado 1500 PU/CC 4WD', 5)] };

@@ -202,6 +202,24 @@ test('complaints, live first (NHTSA_COMPLAINTS_FIRST=live): the live list while 
   assert.deepEqual([neither.available, neither.data_source.source], [false, 'nhtsa_api']);
 });
 
+test('complaints: an older owner report NHTSA files as one row per problem is one complaint (1995 GMC Sierra: 284 rows, 261 complaints)', async () => {
+  // As NHTSA's file and API give complaint 506191 (1995 GMC Sierra): four rows, one per problem, one owner report.
+  const row = (odi, components, summary, extra = {}) => ({ odiNumber: odi, components, summary, dateComplaintFiled: '07/15/1996', dateOfIncident: '07/08/1996',
+    crash: false, fire: false, numberOfInjuries: 0, numberOfDeaths: 0, ...extra });
+  const live = async () => json({ count: 6, results: [
+    row(506191, 'STEERING', 'POWER STEERING FAILED.'), row(506191, 'VEHICLE SPEED CONTROL', 'ACCELERATOR PEDAL STICKS.', { crash: true, numberOfInjuries: 1 }),
+    row(506191, 'SEATS', 'PASSENGER SEAT LOOSE.', { numberOfInjuries: 1 }), row(506191, 'STEERING', 'POWER STEERING FAILED.'),
+    row(700001, 'ENGINE', 'STALLS.'), row(700002, 'ENGINE', 'STALLS AGAIN.', { fire: true }) ] });
+  const r = await getComplaints('GMC', 'SIERRA', 1995, { file: join(dir, 'absent.db'), fetch: live, now: NOW, first: 'live' });
+  assert.equal(r.count, 3);
+  assert.deepEqual(r.complaints.map(c => c.odi_number), [506191, 700001, 700002]);
+  const one = r.complaints[0];
+  assert.deepEqual([one.component, one.summary, one.crash, one.injuries, one.problems],
+    ['STEERING,VEHICLE SPEED CONTROL,SEATS', 'POWER STEERING FAILED. / ACCELERATOR PEDAL STICKS. / PASSENGER SEAT LOOSE.', true, 1, 4]);
+  // injuries once per complaint, not once per row
+  assert.deepEqual(r.summary, { crashes: 1, fires: 1, injuries: 1, deaths: 0 });
+});
+
 test('the refresh can check a new file through the site code: lookups take another file; known answers fail closed', async () => {
   const { communications } = await import('../lib/communications.mjs');
   const { investigations } = await import('../lib/investigations.mjs');

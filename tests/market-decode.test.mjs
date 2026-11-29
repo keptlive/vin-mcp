@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { buildFixtureDb } from '../scripts/make-vpic-fixture.mjs';
-import { run, descriptorOf, decodeRow } from '../scripts/market-decode.mjs';
+import { run, descriptorOf, longDescriptorOf, decodeLength, decodeRow } from '../scripts/market-decode.mjs';
 import { closeVpicLocal } from '../lib/vpic-local.mjs';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/vpic-mini.json', import.meta.url), 'utf8'));
@@ -25,7 +25,7 @@ function marketDb(file, vins) {
   return file;
 }
 
-test('descriptor: positions 1-8 and 10-11 of a valid VIN, else none', () => {
+test('descriptor: positions 1-8 and 10-11 of a valid VIN (1-8 and 10-14 for a 9 WMI), else none', () => {
   assert.equal(descriptorOf(ACCENT), '3KPC24A6LE');
   assert.equal(descriptorOf('3KPC24A67LE09404'), null);
   assert.equal(descriptorOf('3KPC24A67LE09404O'), null);   // O is not a VIN character
@@ -45,6 +45,24 @@ test('a run decodes each descriptor once, most listed first, keeps it for the re
   assert.deepEqual([again.decoded, again.left], [0, 0]);              // nothing new: nothing decoded
   // the same decode as a full-VIN decode of the listing
   assert.deepEqual([decodeRow(ATLAS, VPIC).make, decodeRow(ATLAS, VPIC).model], [rows.find(r => r.vd === descriptorOf(ATLAS)).make, rows.find(r => r.vd === descriptorOf(ATLAS)).model]);
+});
+
+test('long descriptors: positions 1-8 and 10-14 for a 9 WMI (the maker code continues there), decoded by 14 characters', () => {
+  // 1B9BG32237L511822 and JALEEW166L7301038: dealer listings (a Bloomer trailer; an Isuzu-built Chevrolet 5500XD)
+  assert.equal(descriptorOf('1B9BG32237L511822'), '1B9BG3227L511');
+  assert.equal(descriptorOf('JALEEW166L7301038'), 'JALEEW16L7');
+  assert.equal(longDescriptorOf('JALEEW166L7301038'), 'JALEEW16L7301');
+  assert.deepEqual([decodeLength('JALEEW16L7'), decodeLength('JALEEW16L7301'), decodeLength(null)], [11, 14, 11]);
+  // a run decodes a long descriptor (the build chose it) by 14 characters and says it reads them
+  const file = join(dir, 'm3.db');
+  const db = new Database(file);
+  db.exec('CREATE TABLE comps (vin TEXT, vd TEXT)');
+  db.prepare('INSERT INTO comps VALUES (?, ?)').run(ACCENT, longDescriptorOf(ACCENT));
+  db.close();
+  const out = run({ market: file, cache: join(dir, 'cache3.db'), vpic: VPIC });
+  assert.deepEqual([out.decoded, out.failed, out.long_descriptors], [1, 0, true]);
+  const row = new Database(join(dir, 'cache3.db'), { readonly: true }).prepare('SELECT * FROM decodes').get();
+  assert.deepEqual([row.vd, row.ok, row.make, row.model], ['3KPC24A6LE094', 1, 'HYUNDAI', 'Accent']);
 });
 
 test('a time limit stops the run between batches and says how many are left', () => {

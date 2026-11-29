@@ -189,6 +189,9 @@ function renderHero(r) {
     badges.push(`<span class="badge badge-neutral">Recall lookup unavailable</span>`);
   } else if (r.recalls?.count === null || recallsIncomplete) {
     badges.push(`<span class="badge badge-neutral">Recall campaigns not fully checked</span>`);
+  } else if (r.recalls?.set_aside?.count) {
+    // Zero counted, but campaigns filed under this name whose NHTSA text names other versions only: never green.
+    badges.push(`<span class="badge badge-neutral">Campaigns for other versions only</span>`);
   } else if (r.recalls?.related_campaigns_found === true) {
     // Zero under the exact model name is not "no campaigns" when NHTSA files them under a related name.
     badges.push(`<span class="badge badge-neutral">Campaigns under related model names</span>`);
@@ -468,7 +471,7 @@ function renderCampaigns(r, check = '') {
     $('#recalls-body').innerHTML = '<div class="empty-state">Recall lookup is temporarily unavailable. Please try again.</div>' + check;
     return;
   }
-  const related = relatedCampaignsHTML(rec);
+  const related = setAsideHTML(rec) + relatedCampaignsHTML(rec);
   const nameNote = splitNoteHTML(rec) + nameNoteHTML(rec) + incompleteNoteHTML(rec);
   if (rec?.count === null && !rec?.candidates) {
     // Unknown (a possible name could not be checked): never zero.
@@ -491,7 +494,7 @@ function renderCampaigns(r, check = '') {
     // Not checked in full: '?' and no green. Green only when related model names were checked, carry nothing more,
     // and NHTSA uses this model name.
     badge.textContent = incomplete ? '?' : '0';
-    badge.className = incomplete || rec?.related_campaigns_found === true || rec?.related_campaigns_found === null || nameUnused ? 'count-badge' : 'count-badge count-green';
+    badge.className = incomplete || rec?.related_campaigns_found === true || rec?.related_campaigns_found === null || nameUnused || rec?.set_aside?.count ? 'count-badge' : 'count-badge count-green';
     $('#recalls-body').innerHTML = (incomplete
       ? '<div class="empty-state">No campaigns were found under the names that could be checked; part of the lookup could not be checked, so the count may be incomplete. Check your VIN at NHTSA for unrepaired recalls.</div>'
       : rec?.related_campaigns_found === true
@@ -539,8 +542,26 @@ function splitNoteHTML(block) {
   const s = block?.count_by_name?.specific, g = block?.count_by_name?.general;
   if (!s || !g) return '';
   if (g.count === null) return `<p class="empty-state name-note">${esc(s.count)} under ${esc(s.names.join(', '))} · ${esc(g.names.join(', '))} (all versions) not checked</p>`;
-  if (!g.count) return '';
-  return `<p class="empty-state name-note">${s.count ? `${esc(s.count)} under ${esc(s.names.join(', '))} · ` : ''}${esc(g.count)} under ${esc(g.names.join(', '))} (all versions)</p>`;
+  // Campaigns under a long version's plain name whose NHTSA text names this version (lib/reports.mjs withCampaignText).
+  const t = block.count_by_name.text;
+  const text = t?.count ? `${esc(t.count)} under ${esc(t.names.join(', '))} (its text names this version)` : '';
+  if (!g.count && !text) return '';
+  return `<p class="empty-state name-note">${[s.count ? `${esc(s.count)} under ${esc(s.names.join(', '))}` : '', g.count ? `${esc(g.count)} under ${esc(g.names.join(', '))} (all versions)` : '', text].filter(Boolean).join(' · ')}</p>`;
+}
+
+// Campaigns filed under this vehicle's name whose NHTSA text names only other versions (lib/reports.mjs
+// withCampaignText): listed with the reason, never counted.
+function setAsideHTML(rec) {
+  const a = rec?.set_aside;
+  if (!a?.count) return '';
+  return `<h3>Not counted · ${esc(a.count)} campaign${a.count === 1 ? '' : 's'} for other versions</h3>
+    <p class="empty-state">Filed under a name NHTSA uses for several versions, but NHTSA's own campaign text names only other versions (another body or weight series), so they are not counted above. Check your VIN with the manufacturer or NHTSA.</p>
+    ${a.recalls.map(recall => `<div class="recall-item"><div class="recall-component">${esc(recall.text_check?.reason || '')}</div>
+      <div class="recall-details">
+        <div><span class="recall-detail-label">${esc(recall.component || 'Unknown Component')}</span></div>
+        <div class="recall-summary">${esc(recall.summary || '')}</div>
+        ${recall.campaign_number ? `<div><span class="recall-detail-label">Campaign:</span> ${esc(recall.campaign_number)} (filed as ${esc(recall.nhtsa_model || '')})</div>` : ''}
+      </div></div>`).join('')}`;
 }
 
 // One line when a source files this vehicle under another name than vPIC's (lib/model-names.mjs): "Filed as SILVERADO 1500 ...",

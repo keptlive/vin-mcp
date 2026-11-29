@@ -169,3 +169,22 @@ test('web report: complaints that cannot be loaded read as unknown (could not be
   assert.match(els.get('#complaints-body').innerHTML, /could not be loaded here\. The count is unknown/);
   assert.equal(run('currentReport.complaints.pending'), false);
 });
+
+test('web report and car sheet: campaigns NHTSA\'s text gives to other versions are listed apart as "Not counted", with the reason', () => {
+  // 3C6TRVND5FE512498 (a dealer listing): 2015 Ram Promaster 1500, filed under NHTSA's PROMASTER for every weight series
+  const setAside = {count: 1, recalls: [{campaign_number: '19V333000', component: 'STRUCTURE', summary: 'certain 2014-2019 Ram Promaster 2500 and 3500 vehicles',
+    nhtsa_model: 'PROMASTER', name_class: 'general', text_check: {result: 'set_aside', basis: 'weight', reason: "NHTSA's campaign text names the Promaster 2500 and 3500 only"}}]};
+  const recalls = {available: true, count: 0, recalls: [], set_aside: setAside, related_models: {available: true, count: 0, models: []},
+    count_note: "0 campaigns. Not counted: 1 campaign whose NHTSA text names only other versions (the Promaster 2500 and 3500 only; set_aside)."};
+  const {els, run, ctx} = frontend();
+  ctx.first = report(links, {vehicle: {year: 2015, make: 'RAM', model: 'Promaster 1500', body_class: 'Cargo Van'}, recalls});
+  run('currentReport = first; renderRecalls(first)');
+  const body = els.get('#recalls-body').innerHTML;
+  assert.match(body, /<h3>Not counted · 1 campaign for other versions<\/h3>/);
+  assert.match(body, /NHTSA&#39;s campaign text names the Promaster 2500 and 3500 only|NHTSA's campaign text names the Promaster 2500 and 3500 only/);
+  assert.match(body, /Campaign:<\/span> 19V333000 \(filed as PROMASTER\)/);
+  // the car sheet: the count, and how many are not counted and why
+  const {sheet} = loadSheet();
+  const out = sheet.html(report(links, {vehicle: {year: 2015, make: 'RAM', model: 'Promaster 1500', body_class: 'Cargo Van'}, recalls})).body;
+  assert.match(out.replace(/<[^>]+>/g, ' '), /plus 1 not counted: NHTSA's text names other versions only/);
+});

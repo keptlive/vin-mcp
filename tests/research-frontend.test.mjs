@@ -187,6 +187,15 @@ test('printing a different workspace section remains available without a cost ca
  w.get('#print-view').onclick();assert.equal(w.printCalls(),1);assert.match(w.get('#print-meta').textContent,/coverage/);
 });
 
+test('comparison: a recall count that could not be checked in full is "N+", "one of these" is not a number, never a plain zero',async()=>{
+ const vins=['1N4AL3APXFN868842','KM8K53AG0MU098173','5XXGR4A60FG353263','1HGCM82633A004352'];
+ const recalls=[{available:true,count:4,incomplete:true},{available:true,count:0,incomplete:true},{available:true,count:null,candidates:[{nhtsa_model:'A',count:2}]},{available:true,count:3}];
+ const w=workspace({compare:async()=>({note:'Fixture scope.',results:vins.map((vin,i)=>({report:{vehicle:{make:'Nissan'},recalls:recalls[i],recall_status:{vin,available:false,maker:null,nhtsa_lookup_url:'https://www.nhtsa.gov/recalls?vin='+vin,open_count:null,completed_count:null,recalls:[]}}}))})});
+ for(const s of w.sections)s.hidden=s.id!=='compare';w.get('#vins').value=vins.join('\n');
+ await w.get('#compare-form').onsubmit({preventDefault(){},submitter:{disabled:false}});
+ assert.match(w.get('#compare-result').innerHTML,/<th scope="row">Model-year recall campaigns<\/th><td>4\+<\/td><td>Not fully checked<\/td><td>Depends on the version<\/td><td>3<\/td>/);
+});
+
 test('comparison: no VIN recall status, a "not checked" row and links to each maker and NHTSA; printable',async()=>{
  const vins=['1N4AL3APXFN868842','KM8K53AG0MU098173','5XXGR4A60FG353263','4T1BF1FK0CU123456'];
  const makers=[['Nissan','https://www.nissanusa.com/owners/recalls-vin.html',false],['Hyundai','https://autoservice.hyundaiusa.com/campaignhome?vin='+vins[1],true],[null,null,null],['Toyota','https://www.toyota.com/recall/',false]];

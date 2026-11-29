@@ -152,13 +152,18 @@ test('marketForVehicle: one entry for a decoded vehicle; sends vPIC\'s Series so
     raw: {Series: '1500', Series2: '', Trim: 'Work Truck', BodyCabType: 'Crew/Super Crew/Crew Max'}};
   const r = await marketForVehicle(decoded, {zip: '10520', miles: 41000}, {base: 'http://price.test', fetchImpl});
   assert.equal(r.match, 'vin_decoded');
-  assert.equal(asked, 'http://price.test/market?year=2020&make=CHEVROLET&model=Silverado&trim=Work+Truck&vin=1GCUYAEF2LZ114448&zip=10520&miles=41000&series=1500');
+  // work=0 or 1 whenever the server decoded the VIN: the price service tells this caller from the website before this
+  // change, which sends no flag (and no series) and never gets decoded listings of several weight series
+  assert.equal(asked, 'http://price.test/market?year=2020&make=CHEVROLET&model=Silverado&trim=Work+Truck&vin=1GCUYAEF2LZ114448&zip=10520&miles=41000&series=1500&work=0');
   // a pickup or van by its decode: work=1, so the price service never prices it with another weight series
   await marketForVehicle({...decoded, vehicle: {...decoded.vehicle, body_class: 'Pickup', vehicle_type: 'TRUCK'}}, {}, {base: 'http://price.test', fetchImpl});
   assert.match(asked, /&series=1500&work=1$/);
   await marketForVehicle({vehicle: {year: 2024, make: 'CHEVROLET', model: 'Suburban', body_class: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)', vehicle_type: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)'}, raw: {Series: '1500'}}, {}, {base: 'http://price.test', fetchImpl});
-  assert.doesNotMatch(asked, /work=/);
+  assert.match(asked, /&series=1500&work=0$/);
   await marketForVehicle({vehicle: {year: 2026, make: 'TOYOTA', model: 'Supra'}}, {}, {base: 'http://price.test', fetchImpl});
+  assert.equal(asked, 'http://price.test/market?year=2026&make=TOYOTA&model=Supra&work=0');
+  // the browser's fields alone (no VIN the server could decode): no flag, as before
+  await market({year: 2026, make: 'TOYOTA', model: 'Supra'}, {base: 'http://price.test', fetchImpl});
   assert.equal(asked, 'http://price.test/market?year=2026&make=TOYOTA&model=Supra');
   await assert.rejects(marketForVehicle(decoded, {zip: '1052'}, {base: 'http://price.test', fetchImpl}), InputError);
   assert.deepEqual(await marketForVehicle(decoded, {}, {base: 'off', fetchImpl}), {ok: false, reason: 'unavailable'});

@@ -467,6 +467,9 @@ const CarSheet = (() => {
     // The count's split when the general name adds to it: " (6 as SILVERADO 1500, 14 as SILVERADO, all versions)".
     const split = x => {
       const sp = x && x.count_by_name && x.count_by_name.specific, g = x && x.count_by_name && x.count_by_name.general;
+      const t = x && x.count_by_name && x.count_by_name.text;
+      // Campaigns under a long version's plain name whose NHTSA text names this version.
+      if (sp && g && t && t.count) return ` (${[sp.count ? `${fmt(sp.count)} as ${sp.names.join(', ')}` : '', g.count ? `${fmt(g.count)} as ${g.names.join(', ')}, all versions` : '', `${fmt(t.count)} as ${t.names.join(', ')}, whose text names this version`].filter(Boolean).join('; ')})`;
       return sp && g && g.count ? ` (${sp.count ? `${fmt(sp.count)} as ${sp.names.join(', ')}, ` : ''}${fmt(g.count)} as ${g.names.join(', ')}, all versions)` : '';
     };
     // `incomplete`: part of the lookup could not be checked, so never a plain zero (lib/reports.mjs).
@@ -477,7 +480,8 @@ const CarSheet = (() => {
       : !rec || rec.available === false || typeof rec.count !== 'number' ? 'Unknown (lookup unavailable)'
       : partly(rec) ? (rec.count ? `At least ${fmt(rec.count)} for the ${name}${split(rec)} (${NOT_ALL})` : `None found under the names checked; ${NOT_ALL}`)
       : `${fmt(rec.count)} for the ${name}${split(rec)}`;
-    const related = rec && rec.related_models && rec.related_models.available && rec.related_models.count > 0 ? ` (plus ${fmt(rec.related_models.count)} filed under related model names; they may not apply)` : '';
+    const related = (rec && rec.set_aside && rec.set_aside.count ? ` (plus ${fmt(rec.set_aside.count)} not counted: NHTSA's text names other versions only)` : '')
+      + (rec && rec.related_models && rec.related_models.available && rec.related_models.count > 0 ? ` (plus ${fmt(rec.related_models.count)} filed under related model names; they may not apply)` : '');
     const otherName = rec && rec.count === 0 && !partly(rec) && !related && (rec.related_campaigns_found === null || (rec.related_models && rec.related_models.decoded_name_in_recall_data === false))
       ? ' (NHTSA may file campaigns for this vehicle under another model name)' : '';
     // Still arriving from NHTSA (complaints.pending): on screen it fills in by itself; on paper it was not loaded.

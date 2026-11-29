@@ -7,14 +7,20 @@
  * Run by the market.db build on the storage server (mcp-vin-inventory market/build_market.py) after it has written the
  * comps table, from /opt/vin-mcp-builder/scripts/ with that directory's node_modules. Local only: no network call.
  *
- * Listings are decoded by VIN descriptor (positions 1-8 and 10-11: the check digit and serial number do not change
- * what vPIC decodes; measured equal on 1,000 of 1,000 listing VINs). 1.7 million listings share about 55,000
- * descriptors, so the cache holds one row per descriptor and the vPIC release that decoded it. A run decodes the
- * descriptors that are new or were decoded by an older release, most listed first, until --max-seconds.
+ * Listings are decoded by VIN descriptor: positions 1-8 and 10-11 (decoded as the first 11 characters; the check digit
+ * and serial number do not change what vPIC decodes for most makers), or positions 1-8 and 10-14 (decoded as the first
+ * 14) when vPIC reads further: a WMI whose third character is 9 (a small maker: its code continues in positions 12-14)
+ * and, chosen by the market.db build after a first run, a descriptor whose 11-character decode is blank (Isuzu-built
+ * chassis cabs, 54D and JAL, among others). MEASURED in docs/model-names.md ("Price comparison: listing decodes").
+ * 1.7 million listings share about 55,000 descriptors, so the cache holds one row per descriptor and the vPIC release
+ * that decoded it. A run decodes the descriptors that are new or were decoded by an older release, most listed first,
+ * until --max-seconds.
  *
  * Usage: node scripts/market-decode.mjs --market <market.db being built> --cache <descriptor cache .db>
  *          (--vpic <vpic.db> | --manifest <publish dir>/vpic.json) [--max-seconds 600]
- * Prints one JSON line: {release, descriptors, decoded, failed, left, seconds}. Exit 0 also when time ran out.
+ * Prints one JSON line: {release, descriptors, decoded, failed, left, seconds, long_descriptors: true}. Exit 0 also when
+ * time ran out. `long_descriptors` tells the build that this decoder reads 13-character descriptors (positions 1-8 and
+ * 10-14) by 14 characters; an older decoder does not say so, and the build then keeps every descriptor short.
  */
 import path from 'node:path';
 import fs from 'node:fs';
@@ -23,7 +29,12 @@ import { decodeLocal } from '../lib/vpic-local.mjs';
 import { parseDecodedResult } from '../lib/vpic-parse.mjs';
 
 const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
-export const descriptorOf = vin => (VIN_RE.test(vin || '') ? vin.slice(0, 8) + vin.slice(9, 11) : null);
+/** A listing VIN's descriptor: positions 1-8 and 10-11, or 1-8 and 10-14 for a WMI with 9 as its third character. */
+export const descriptorOf = vin => (VIN_RE.test(vin || '') ? (vin[2] === '9' ? longDescriptorOf(vin) : vin.slice(0, 8) + vin.slice(9, 11)) : null);
+/** Positions 1-8 and 10-14: for a WMI with 9 as third character, and for a descriptor whose short decode is blank. */
+export const longDescriptorOf = vin => (VIN_RE.test(vin || '') ? vin.slice(0, 8) + vin.slice(9, 14) : null);
+/** How many VIN characters a descriptor is decoded by: 14 for a long (13-character) one, else 11. */
+export const decodeLength = vd => (String(vd || '').length === 13 ? 14 : 11);
 
 /** Cache table: one decode per VIN descriptor and the release that made it. */
 export function openCache(file) {
@@ -36,9 +47,9 @@ export function openCache(file) {
   return db;
 }
 
-/** One listing VIN's decode as a cache row (ok = 0 when vPIC gives no make, model or year). */
-export function decodeRow(vin, vpicFile) {
-  const local = decodeLocal(vin.slice(0, 11), { file: vpicFile });
+/** One listing VIN's decode by its first `length` characters as a cache row (ok = 0 when vPIC gives no make, model or year). */
+export function decodeRow(vin, vpicFile, length = 11) {
+  const local = decodeLocal(vin.slice(0, length), { file: vpicFile });
   if (!local?.available) return { release: local?.release ?? null, ok: 0 };
   const p = parseDecodedResult(local.values || {}), raw = local.values || {};
   const v = p.vehicle;
@@ -78,7 +89,7 @@ export function run({ market, cache, vpic, maxSeconds = 600, now = () => Date.no
     i += batch.length;
     cdb.transaction(() => {
       for (const r of batch) {
-        const row = { ...blank, ...decodeRow(r.vin, vpic), vd: r.vd, decoded_at: stamp };
+        const row = { ...blank, ...decodeRow(r.vin, vpic, decodeLength(r.vd)), vd: r.vd, decoded_at: stamp };
         row.release ??= release;
         put.run(row);
         decoded++;
@@ -87,7 +98,7 @@ export function run({ market, cache, vpic, maxSeconds = 600, now = () => Date.no
     })();
   }
   cdb.close();
-  return { release, descriptors: listed.length, decoded, failed, left: todo.length - i, seconds: Math.round((now() - t0) / 1000) };
+  return { release, descriptors: listed.length, decoded, failed, left: todo.length - i, seconds: Math.round((now() - t0) / 1000), long_descriptors: true };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);

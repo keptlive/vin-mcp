@@ -484,3 +484,14 @@ test('rating bodies: SUV, wagon and hatchback do not rule each other out; sedans
   assert.equal(readVariant('2012 Mazda Mazda3 5 HB FWD', sedan, { names: ['MAZDA3'] }).fits, false);
   assert.equal(readVariant('2026 SUBARU CROSSTREK SW N/A AWD', sedan, { names: ['CROSSTREK'] }).fits, false);
 });
+
+test('a missing reviewed aliases file is logged as an error, not silently switched off', () => {
+  const logged = [], orig = console.error;
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    assert.deepEqual(modelNameAliases('/nonexistent/model-name-aliases.json'), []);
+    assert.equal(logged.length, 1);
+    assert.match(logged[0], /model-name aliases could not be read \(\/nonexistent\/model-name-aliases\.json\).*renamed models are not matched/);
+  } finally { console.error = orig; modelNameAliases(); }
+  assert.ok(modelNameAliases().length > 0, 'the default file is read again');
+});
