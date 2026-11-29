@@ -170,7 +170,7 @@ not run, a "one of these" name could not be looked up, or vPIC's model list was 
 never a green state, the car sheet and the VIN page say "at least" or "none found under the names checked", and the
 MCP tools describe the field.
 
-## Measured (5,000 VINs, 28 November 2026)
+## Measured (5,000 VINs, 28 November 2026; re-run after review round 4 on 29 November)
 
 A fixed sample of 5,000 VINs from US dealer listings (private evaluation data, kept off the repository), looked up
 offline on the storage server with main and with this branch against the same local NHTSA copies, network blocked
@@ -179,17 +179,18 @@ below are the other 2,500 (hold-out; 2,497 decode to a make, model and year), wi
 
 | Measure | main | this branch |
 | --- | --- | --- |
-| Recalls: campaigns counted (specific + general names) | 54.9% (1,372) [54.0%] | 69.1% (1,726) [68.8%] |
+| Recalls: campaigns counted (specific + general names) | 54.9% (1,372) [54.0%] | 69.0% (1,722) [68.7%] |
 | Recalls: none counted, but a related name has campaigns | 13.9% (347) [14.0%] | 1.2% (29) [1.0%] |
-| Recalls: "one of these" shown | 0 | 0.9% (22) [0.7%] |
-| Recalls: the general name adds to the count | 0 | 3.6% (90; 18 as the only name) [2.9%] |
+| Recalls: "one of these" shown (count unknown) | 0 | 1.0% (26) [0.8%] |
+| Recalls: the general name adds to the count | 0 | 3.4% (85; 14 as the only name) [2.7%] |
 | Recalls: headline count lower than main | - | 2 of 2,497 [1 of 2,500]: electric versions, see below |
-| Complaints > 0 | 69.5% (1,736) [67.4%] | 83.6% (2,088) [82.2%] |
-| Complaints: the general name adds to the count | 0 | 5.2% (129; 17 as the only name) [4.6%] |
+| Complaints > 0 | 69.5% (1,736) [67.4%] | 83.7% (2,089) [82.3%]; "one of these" 1.2% [0.7%] |
+| Complaints: the general name adds to the count | 0 | 5.2% (129; 18 as the only name) [4.7%] |
 | Complaints: headline count lower than main | - | 7 of 2,497 [6 of 2,500]: electric versions, see below |
 | Rated, model year 2011 on | 61.6% (1,516 of 2,463) [61.8%] | 88.3% (2,175) [88.1%]; "one of these" 1.0% |
+| Rating version (all 5,000): exact / only version / one of these / none fits | - | 2,552 / 1,242 / 522 / 86 (before review round 4: 2,601 / 1,231 / 479 / 91, of the exact 45 with another body) |
 | Fuel economy shown, light duty | 94.5% (2,173 of 2,299) [93.9%] | 94.5% (2,173) [94.0%] |
-| Complaint name = NHTSA's own label for that VIN pattern (1,254 VINs whose pattern has 3+ complaints, one label for 60%+) | 81.1% | 97.1% [96.4%] |
+| Complaint name = NHTSA's own label for that VIN pattern (1,254 VINs whose pattern has 3+ complaints, one label for 60%+) | 81.1% | 97.2% [96.5%] |
 | Price: comparables returned | 99.8% [99.7%] | 99.9% [99.9%] |
 | Price: median comparables | 96 [100] | 147 [159] |
 | Price: listings shown whose own VIN decodes to the same make and model | 96.4% | 100.0% |
@@ -200,9 +201,23 @@ recall count was lower than main for 1.9% of the hold-out (47 VINs: a 2014 Silve
 14) and its complaint count for 3.3% (82: a 2020 RAV4 hybrid had 13 complaints instead of 646). Counting the general
 name brought both to 0 in either half. The battery-electric rule then moves the plain nameplate of an electric version
 to related: on main vPIC's "Equinox", "F-150" and "Blazer" looked up the combustion model's records, so those counts
-are now lower and the records sit in `related_models` (hold-out: 2 F-150 Lightning recall counts, 13 -> 11; 7 complaint
-counts: 4 Equinox EV, 89 -> 12; 2 F-150 Lightning, 428 -> 115; 1 Blazer EV, 35 -> 21). The recall count is higher than
-main for 16.6% and the complaint count for 18.9%.
+are now lower and the records sit in `related_models`. Every lower count is such an electric version (hold-out: 2023
+F-150 Lightning recalls 13 -> 11 twice; complaints 2023 F-150 Lightning 428 -> 115 twice, 2026 Equinox EV 89 -> 12
+three times, 2025 Equinox EV 251 -> 167, 2025 Blazer EV 35 -> 21; first half: 2023 F-150 Lightning recalls 13 -> 11,
+complaints 428 -> 115, 2026 Equinox EV 89 -> 12 five times). The recall count is higher than main for 16.5% and the
+complaint count for 18.9%.
+
+Review round 4 (an independent review found reports showing another vehicle's data) changed 42 answers of the
+5,000 against the round-3 run: shorter names that leave out a word that is no qualifier are no longer counted (2014
+Impala Limited: 12 campaigns and 639 complaints under IMPALA -> "one of these", count unknown; 2016 Malibu Limited
+9 / 842 under MALIBU; 2025 Kicks Play 4 / 45 under KICKS; 2019 Regal TourX, 2026 Jetta GLI, a 2001 Katana 600 and a
+2000 Dyna Super Glide likewise); vPIC's "Caravan/Grand Caravan" and "NPR/NPR-HD" are "one of these" (2006 Caravan:
+6 campaigns and 173 complaints under CARAVAN -> unknown); the EQS 450+ sedan is NHTSA's EQS 450+ (5 campaigns under
+EQS 450 4MATIC and EQS450 -> 3; 18 complaints, now its own) and the EQS SUV 450+ its EQS SUV 450+ (complaints 2 -> 0:
+the 2 were the 4MATIC's); the 2011 Ram Chassis Cab 5500 is RAM 5500 (recalls 4 -> 8, complaints 0 -> 23); a 2015
+Golf SportWagen no longer counts the hatchback's GOLF (recalls 13 -> 3, complaints 190 -> 59); 2027 Yukon XL and
+Escalade ESV complaints count YUKON and ESCALADE as the general name alone (0 -> 2); the 2024-2026 Accord hybrid is
+rated only as ACCORD HYBRID (8 answers no longer list ACCORD SEDAN).
 
 Fuel economy barely moves: the EPA matcher already read series, trim, drive and powertrain; the aliases add the
 renamed models (GR Supra, GTI). The remaining complaint-label differences are mostly owners filing a hybrid, 4xe or
