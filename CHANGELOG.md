@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.9.0 (not yet released)
+## 1.9.0 (29 November 2026)
 
 - **Each source's own model name**: recalls, complaints, 5-Star ratings, fuel economy and prices are looked up under
   the names each source files the decoded vehicle under (weight series, cab, length, drive, powertrain, body, doors,
