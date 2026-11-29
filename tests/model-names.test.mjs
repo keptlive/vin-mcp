@@ -198,6 +198,10 @@ test('NHTSA rating versions: the one that fits the VIN', () => {
   assert.equal(readVariant('2020 Chevrolet Silverado 1500 PU/RC 2WD', f, { names }).fits, false);
   const noCab = readVariant('2020 Chevrolet Silverado 1500 PU/CC 4WD', facts({ ...SILVERADO_1500, BodyCabType: undefined }), { names });
   assert.deepEqual([noCab.fits, exactVariant(noCab), noCab.unknown], [true, false, ['cab']]);
+  // a cab word beside the cab code (the ratings file's "Regular PU/RC", "Quad PU/EC") is the same cab, never another name
+  const reg = { year: 2012, make: 'RAM', model: '1500', body: 'Pickup', vtype: 'TRUCK', BodyCabType: 'Regular', drive: '4WD/4-Wheel Drive/4x4' };
+  assert.equal(exactVariant(readVariant('2012 Ram 1500 Regular PU/RC 4WD', facts(reg), { names: ['1500'] })), true);
+  assert.equal(readVariant('2014 Ram 1500 Quad PU/EC 4WD', facts(reg), { names: ['1500'] }).fits, false);
   // a car's model number is not read as a weight series
   const gle = readVariant('2016 Mercedes-Benz GLE 350 SUV 4WD', facts({ year: 2016, make: 'MERCEDES-BENZ', model: 'GLE-Class', body: 'SUV', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)', drive: '4WD/4-Wheel Drive/4x4' }), { names: ['GLE 350'] });
   assert.equal(exactVariant(gle), true);
@@ -354,4 +358,75 @@ test('a VIN that states a hybrid: the name without a powertrain word is the othe
   // a gasoline Accord stays ACCORD SEDAN
   const g = facts({ year: 2026, make: 'HONDA', model: 'Accord', trim: 'LX', body: 'Sedan/Saloon', doors: 4, vtype: 'PASSENGER CAR' });
   assert.deepEqual(resolveNames(g, ['ACCORD HYBRID', 'ACCORD SEDAN']).names, ['ACCORD SEDAN']);
+});
+
+// ---- the adversarial scan of review round 4 (every vPIC model and one-model VIN schema against the source names) ----
+// Decoded fields only (vPIC's model names for the make and year), no VINs.
+
+test('scan: a bracket-less name several vPIC models share is not counted (Honda VT750 (Shadow Aero 750) -> VT750)', () => {
+  const aero = { year: 2007, make: 'HONDA', model: 'VT750 (Shadow Aero 750)', vtype: 'MOTORCYCLE', body: 'Motorcycle - Cruiser' };
+  const list = ['VT750 (Shadow Aero 750)', 'VT750 (Shadow Spirit 750)', 'VT750 (Shadow Tourer)', 'VT1100 (Shadow Spirit 1100)'];
+  const r = resolveNames(facts(aero, list), ['VT750', 'VT750DC', 'VT1100'], { source: "NHTSA's recall data" });
+  assert.deepEqual([r.match, r.names, r.rule, r.unknown], ['candidates', ['VT750'], 'shared_name', ['name']]);
+  assert.match(r.note, /a name vPIC also gives VT750 \(Shadow Spirit 750\), VT750 \(Shadow Tourer\)/);
+  // a bracket-less name only this vPIC model has is its spelling (NSS250 (Reflex) -> NSS250; Prius Prime (PHEV))
+  const reflex = { year: 2005, make: 'HONDA', model: 'NSS250 (Reflex)', vtype: 'MOTORCYCLE' };
+  assert.deepEqual(resolveNames(facts(reflex, ['NSS250 (Reflex)', 'VT750 (Shadow Aero 750)']), ['NSS250', 'VT750']).names, ['NSS250']);
+  // without vPIC's list that cannot be checked: not used, and said
+  const none = resolveNames(facts(reflex, null), ['NSS250']);
+  assert.deepEqual([none.match, none.unchecked], ['none', ['vpic_models']]);
+});
+
+test('scan: a model that is only a number is not the HD model of that number (Chevrolet 4500 -> 4500HD)', () => {
+  const lcf = { year: 2020, make: 'CHEVROLET', model: '4500', body: 'Incomplete - Chassis Cab (Single Cab)', vtype: 'INCOMPLETE VEHICLE',
+    gvwr: 'Class 5: 16,001 - 19,500 lb (7,258 - 8,845 kg)' };
+  const r = resolveNames(facts(lcf), ['4500HD', '4500XD', '5500HD']);
+  assert.notEqual(r.match, 'exact');
+  assert.ok(!(r.names || []).includes('4500XD'));
+  // a decode that names HD pins it; the weight series still implies HD on a named pickup (Silverado series 2500)
+  assert.equal(resolveNames(facts({ ...lcf, Series: '4500HD' }), ['4500HD', '4500XD']).match, 'exact');
+  const hd = { year: 2015, make: 'CHEVROLET', model: 'Silverado', Series: '2500', body: 'Pickup', vtype: 'TRUCK' };
+  assert.deepEqual(resolveNames(facts(hd), ['SILVERADO HD', 'SILVERADO 1500']).names, ['SILVERADO HD']);
+});
+
+test('scan: on a motorcycle a number is the engine size, not a weight series (Kawasaki Vulcan 1500 -> VULCAN)', () => {
+  const vulcan = { year: 2004, make: 'KAWASAKI', model: 'Vulcan 1500', vtype: 'MOTORCYCLE', body: 'Motorcycle - Cruiser' };
+  assert.deepEqual(shorterNames(facts(vulcan), ['VULCAN', 'VULCAN 2000']).map(s => [s.name, s.stated]), [['VULCAN', false]]);
+  // a van's 1500 is its weight series (Promaster 1500 -> PROMASTER, all versions)
+  const pm = { year: 2019, make: 'RAM', model: 'Promaster 1500', body: 'Cargo Van', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)' };
+  assert.deepEqual(shorterNames(facts(pm), ['PROMASTER']).map(s => [s.name, s.stated]), [['PROMASTER', true]]);
+});
+
+test('scan: a shorter name without the body or duty word is the other vehicle when the source names this one with it', async () => {
+  const { resolveSourceList } = await import('../lib/source-names.mjs');
+  const now = new Date('2026-11-27T00:00:00Z');
+  const list = names => ({ available: true, info: { file_date: '2026-11-26T05:00:00Z' }, names });
+  const run = (d, names, models) => resolveSourceList('recalls', facts(d, models), list(names), now, () => [], true);
+  // Hyundai's Genesis Coupe beside the Genesis sedan; MINI's Cooper Convertible beside the Cooper hardtop; Isuzu's NPR-HD
+  const coupe = run({ year: 2012, make: 'HYUNDAI', model: 'Genesis Coupe', body: 'Coupe', vtype: 'PASSENGER CAR' }, ['GENESIS', 'GENESIS COUPE', 'SONATA']);
+  assert.deepEqual([coupe.match, coupe.names, coupe.general, coupe.siblings], ['exact', ['GENESIS COUPE'], [], ['GENESIS']]);
+  const conv = run({ year: 2008, make: 'MINI', model: 'Cooper Convertible', body: 'Convertible/Cabriolet', vtype: 'PASSENGER CAR' }, ['COOPER', 'COOPER CONVERTIBLE']);
+  assert.deepEqual([conv.names, conv.general, conv.siblings], [['COOPER CONVERTIBLE'], [], ['COOPER']]);
+  const npr = run({ year: 2018, make: 'ISUZU', model: 'NPR-HD', body: 'Incomplete - Chassis Cab (Single Cab)', vtype: 'INCOMPLETE VEHICLE' }, ['NPR', 'NPR-HD']);
+  assert.deepEqual([npr.names, npr.general, npr.siblings], [['NPR-HD'], [], ['NPR']]);
+  // a weight series is not such a word: PROMASTER beside PROMASTER 2500 stays the general name of all its versions
+  const pm = run({ year: 2019, make: 'RAM', model: 'Promaster 2500', body: 'Cargo Van', vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)' }, ['PROMASTER', 'PROMASTER 2500']);
+  assert.deepEqual([pm.names, pm.general], [['PROMASTER 2500'], ['PROMASTER']]);
+  // nothing under the body name: the shorter name is the general name alone, as before (general_only)
+  const only = run({ year: 2014, make: 'MINI', model: 'Cooper Convertible', body: 'Convertible/Cabriolet', vtype: 'PASSENGER CAR' }, ['COOPER', 'COOPER S']);
+  assert.deepEqual([only.general, only.general_only], [['COOPER'], true]);
+});
+
+test('scan: a body the source names apart only in the years either side is not counted under the body-less names (2023 GLC Coupe)', () => {
+  // vPIC's "GLC-Class Coupe", trim GLC300 4MATIC, 2023: NHTSA lists only GLC 300 and GLC 300 4MATIC (the new SUV's name)
+  // for 2023, and names the coupe apart from 2024 on (GLC 300 4MATIC COUPE)
+  const glc = { year: 2023, make: 'MERCEDES-BENZ', model: 'GLC-Class Coupe', trim: 'GLC300 4MATIC', body: 'Sport Utility Vehicle (SUV)/Multipurpose Vehicle (MPV)',
+    vtype: 'MULTIPURPOSE PASSENGER VEHICLE (MPV)', drive: 'AWD/All-Wheel Drive' };
+  const y23 = ['AMG GLC43', 'GLC 300', 'GLC 300 4MATIC'];
+  const near = ['GLC 300', 'GLC 300 4MATIC', 'GLC 300 4MATIC COUPE', 'AMG GLC43 4MATIC COUPE'];
+  const r = resolveNames(facts(glc), y23, { source: "NHTSA's recall data", nearby: () => near });
+  assert.deepEqual([r.match, r.names, r.rule, r.unknown.includes('body')], ['candidates', ['GLC 300', 'GLC 300 4MATIC'], 'body_apart', true]);
+  assert.match(r.note, /names the coupe apart in the model years either side \(GLC 300 4MATIC COUPE\); for 2023 it lists this model only without the body word/);
+  // years whose neighbours never name the body apart (2016-2022): the body-less names stand
+  assert.equal(resolveNames(facts({ ...glc, year: 2021, trim: 'GLC300 4MATIC' }), ['GLC 300', 'AMG GLC43'], { nearby: () => ['GLC 300'] }).match, 'exact');
 });
