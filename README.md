@@ -6,9 +6,9 @@ Runs completely locally (stdio or HTTP), with zero accounts, zero API keys, and 
 
 ## Why this project
 
-1. **Improved NHTSA vPIC database** â€” Reproduces NHTSA's official vPIC decoder locally in SQLite for sub-millisecond offline VIN decoding, with **26 reviewed, evidence-backed rule fixes** ([`data-src/vpic-rule-fixes.jsonl`](data-src/vpic-rule-fixes.jsonl), readable diff in [`docs/vpic-rule-fixes.md`](docs/vpic-rule-fixes.md)). Every fix is transparent: NHTSA's official decoded value is always preserved alongside the corrected value.
-2. **Automatic monthly database downloads** â€” NHTSA publishes standalone vPIC updates every month. A scheduled GitHub Action builds and verifies the new SQLite database with our rule fixes and publishes `vpic.db.xz` to GitHub Releases. On first run (and monthly thereafter), the local server **automatically downloads the latest improved database** in the background (or run `npm run download-db` / `npm run build-db` manually; set `VPIC_AUTO_DOWNLOAD=0` to disable).
-3. **Local on-device VIN scanner** â€” Includes a zero-backend browser VIN scanner (`public/vin-reader/`) combining barcode decoding (ZXing) and printed-text OCR (Tesseract WASM) with WMI maker-code and ISO 3779 check-digit/look-alike verification. Camera frames and photos never leave the browser.
+1. **Improved NHTSA vPIC database** — Reproduces NHTSA's official vPIC decoder locally in SQLite for sub-millisecond offline VIN decoding, with **26 reviewed, evidence-backed rule fixes** ([`data-src/vpic-rule-fixes.jsonl`](data-src/vpic-rule-fixes.jsonl), readable diff in [`docs/vpic-rule-fixes.md`](docs/vpic-rule-fixes.md)). Every fix is transparent: NHTSA's official decoded value is always preserved alongside the corrected value.
+2. **Automatic monthly database downloads** — NHTSA publishes standalone vPIC updates every month. A scheduled GitHub Action builds and verifies the new SQLite database with our rule fixes and publishes `vpic.db.xz` to GitHub Releases. On first run (and monthly thereafter), the local server **automatically downloads the latest improved database** in the background (or run `npm run download-db` / `npm run build-db` manually; set `VPIC_AUTO_DOWNLOAD=0` to disable).
+3. **Local on-device VIN scanner** — Includes a zero-backend browser VIN scanner (`public/vin-reader/`) combining barcode decoding (ZXing) and printed-text OCR (Tesseract WASM) with WMI maker-code and ISO 3779 check-digit/look-alike verification. Camera frames and photos never leave the browser.
 
 ## Quick start
 
@@ -26,7 +26,7 @@ On first launch, `server.mjs` automatically downloads the latest prebuilt `vpic.
 npm run download-db
 ```
 
-### Run as an MCP server (stdio â€” Claude Desktop, Cursor, VS Code)
+### Run as an MCP server (stdio — Claude Desktop, Cursor, VS Code)
 
 ```json
 {
@@ -54,7 +54,7 @@ npm start
 | `read_vin_image` | Read a printed VIN from a label photo using local OCR |
 | `validate_vin` | Offline ISO 3779 check digit, WMI manufacturer/region, and model-year validation |
 | `decode_vin` | Local improved vPIC decode (+ optional live NHTSA recalls, complaints summary, 5-star ratings; pass `include_safety: false` for 100% offline decode) |
-| `batch_decode` | Decode 1â€“50 VINs in one call |
+| `batch_decode` | Decode 1–50 VINs in one call |
 | `lookup_recalls` | Full NHTSA model-year recall campaigns by VIN or make/model/year (not VIN repair status) |
 | `vin_recall_status` | Official manufacturer and NHTSA links to check a VIN's recall repairs (never scrapes makers; unknown is never zero) |
 | `vpic_status` | Installed local NHTSA vPIC release date and active reviewed rule fixes |
@@ -86,7 +86,7 @@ npm test
 
 Independent open-source project, not affiliated with or endorsed by NHTSA or any vehicle manufacturer. Model-year recall campaigns are not individual VIN repair history.
 
-MIT License â€” see [`LICENSE`](LICENSE). Third-party scanner licenses are in [`public/vin-reader/licenses/`](public/vin-reader/licenses/).
+MIT License — see [`LICENSE`](LICENSE). Third-party scanner licenses are in [`public/vin-reader/licenses/`](public/vin-reader/licenses/).
 
 
 ### Read a VIN from a photo over MCP

@@ -87,13 +87,13 @@ export function createMcpServer({ dbFile, allowLive = true } = {}) {
   server.registerTool(
     'batch_decode',
     {
-      description: 'Decode 1Ã¢â‚¬â€œ50 VINs in one call using the local improved NHTSA vPIC database.',
-      inputSchema: { vins: z.array(z.string()).min(1).max(50).describe('1Ã¢â‚¬â€œ50 valid VINs') },
+      description: 'Decode 1–50 VINs in one call using the local improved NHTSA vPIC database.',
+      inputSchema: { vins: z.array(z.string()).min(1).max(50).describe('1–50 valid VINs') },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ vins }) => {
       if (!vins.length || vins.length > 50 || vins.some(v => !validateVin(v).valid)) {
-        return jsonText({ error: 'Provide 1Ã¢â‚¬â€œ50 valid VINs (format and checksum)' }, true);
+        return jsonText({ error: 'Provide 1–50 valid VINs (format and checksum)' }, true);
       }
       return jsonText(await batchDecode(vins, { dbFile, allowLive }));
     }
