@@ -1,8 +1,10 @@
 # vin-mcp
 
-Local VIN decoder MCP server with an **improved monthly NHTSA vPIC SQLite database** and an **on-device browser VIN scanner**.
+[![VIN MCP on Glama](https://glama.ai/mcp/servers/keptlive/vin-mcp/badges/score.svg)](https://glama.ai/mcp/servers/keptlive/vin-mcp)
 
-Runs completely locally (stdio or HTTP), with zero accounts, zero API keys, and zero external tracking. For the hosted multi-dataset version, see [mcp.vin](https://mcp.vin).
+Read a printed VIN from a label photo over MCP, scan it in the browser, or enter the VIN directly. Decode it on your machine using a monthly NHTSA vPIC SQLite database with **26 documented rule corrections**. Each correction retains the original NHTSA value for comparison.
+
+The local edition runs over stdio or HTTP without an account, API key or tracking. After the database download, set `include_safety: false` to decode specifications offline. Optional safety lookups use NHTSA. For a used-car purchase, the [hosted MCP.vin report](https://mcp.vin/) combines the vehicle specifications with model-year recall campaigns and comparable dealer asking prices from its own listings index.
 
 ## Why this project
 
