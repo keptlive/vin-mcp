@@ -1,0 +1,88 @@
+# vin-mcp
+
+Local VIN decoder MCP server with an **improved monthly NHTSA vPIC SQLite database** and an **on-device browser VIN scanner**.
+
+Runs completely locally (stdio or HTTP), with zero accounts, zero API keys, and zero external tracking. For the hosted multi-dataset version, see [mcp.vin](https://mcp.vin).
+
+## Why this project
+
+1. **Improved NHTSA vPIC database** — Reproduces NHTSA's official vPIC decoder locally in SQLite for sub-millisecond offline VIN decoding, with **26 reviewed, evidence-backed rule fixes** ([`data-src/vpic-rule-fixes.jsonl`](data-src/vpic-rule-fixes.jsonl), readable diff in [`docs/vpic-rule-fixes.md`](docs/vpic-rule-fixes.md)). Every fix is transparent: NHTSA's official decoded value is always preserved alongside the corrected value.
+2. **Automatic monthly database downloads** — NHTSA publishes standalone vPIC updates every month. A scheduled GitHub Action builds and verifies the new SQLite database with our rule fixes and publishes `vpic.db.xz` to GitHub Releases. On first run (and monthly thereafter), the local server **automatically downloads the latest improved database** in the background (or run `npm run download-db` / `npm run build-db` manually; set `VPIC_AUTO_DOWNLOAD=0` to disable).
+3. **Local on-device VIN scanner** — Includes a zero-backend browser VIN scanner (`public/vin-reader/`) combining barcode decoding (ZXing) and printed-text OCR (Tesseract WASM) with WMI maker-code and ISO 3779 check-digit/look-alike verification. Camera frames and photos never leave the browser.
+
+## Quick start
+
+Requires **Node.js 22+** (and Python 3 if building from NHTSA's raw dump).
+
+```bash
+git clone https://github.com/keptlive/vin-mcp.git
+cd vin-mcp
+npm install
+```
+
+On first launch, `server.mjs` automatically downloads the latest prebuilt `vpic.db.xz` (~15 MB) from our GitHub Releases into `data/vpic.db` while falling back to NHTSA's live API until the download completes. You can also pre-fetch it anytime:
+
+```bash
+npm run download-db
+```
+
+### Run as an MCP server (stdio — Claude Desktop, Cursor, VS Code)
+
+```json
+{
+  "mcpServers": {
+    "vin-mcp": {
+      "command": "node",
+      "args": ["/absolute/path/to/vin-mcp/server.mjs"]
+    }
+  }
+}
+```
+
+### Run locally with HTTP + Browser VIN Scanner
+
+```bash
+npm start
+# Scanner & decoder UI: http://127.0.0.1:3200/
+# Streamable HTTP MCP:  http://127.0.0.1:3200/mcp
+```
+
+## MCP tools
+
+| Tool | Description |
+|---|---|
+| `validate_vin` | Offline ISO 3779 check digit, WMI manufacturer/region, and model-year validation |
+| `decode_vin` | Local improved vPIC decode (+ optional live NHTSA recalls, complaints summary, 5-star ratings; pass `include_safety: false` for 100% offline decode) |
+| `batch_decode` | Decode 1–50 VINs in one call |
+| `lookup_recalls` | Full NHTSA model-year recall campaigns by VIN or make/model/year (not VIN repair status) |
+| `vin_recall_status` | Official manufacturer and NHTSA links to check a VIN's recall repairs (never scrapes makers; unknown is never zero) |
+| `vpic_status` | Installed local NHTSA vPIC release date and active reviewed rule fixes |
+
+## Monthly database refresh
+
+- **Fast install (prebuilt from GitHub Releases):**
+  ```bash
+  npm run download-db
+  ```
+- **Build directly from NHTSA's monthly standalone vPIC dump:**
+  ```bash
+  npm run build-db
+  # Or pin a specific NHTSA release:
+  node scripts/build-vpic.mjs --release 2026_11
+  ```
+- **Verify all reviewed rule fixes against your local `data/vpic.db`:**
+  ```bash
+  npm run check-fixes
+  ```
+
+## Development & tests
+
+```bash
+npm test
+```
+
+## Disclaimer & License
+
+Independent open-source project, not affiliated with or endorsed by NHTSA or any vehicle manufacturer. Model-year recall campaigns are not individual VIN repair history.
+
+MIT License — see [`LICENSE`](LICENSE). Third-party scanner licenses are in [`public/vin-reader/licenses/`](public/vin-reader/licenses/).

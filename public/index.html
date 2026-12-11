@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>vin-mcp — Local VIN Decoder &amp; Scanner</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569;
+      --border: #e2e8f0; --accent: #0f766e; --accent-ink: #ffffff; --warn: #b45309; --warn-bg: #fffbeb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+    main { max-width: 780px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+    h1 { margin: 0 0 .25rem; font-size: 1.65rem; }
+    .sub { color: var(--muted); margin: 0 0 1.5rem; font-size: .95rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
+    form { display: flex; flex-wrap: wrap; gap: .6rem; }
+    input[type="text"] {
+      flex: 1 1 260px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.05rem;
+      letter-spacing: .08em; text-transform: uppercase; padding: .7rem .85rem;
+      border: 1px solid var(--border); border-radius: 8px;
+    }
+    button {
+      padding: .7rem 1.05rem; border-radius: 8px; border: 1px solid var(--accent);
+      background: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: pointer; font-size: .95rem;
+    }
+    button.secondary { background: var(--card); color: var(--ink); border-color: var(--border); }
+    button:disabled { opacity: .6; cursor: wait; }
+    .meta { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; font-size: .85rem; color: var(--muted); margin-top: .75rem; }
+    .status { font-size: .9rem; color: var(--muted); margin-top: .6rem; min-height: 1.3em; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .6rem; margin-top: .75rem; }
+    .kv { padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 8px; }
+    .kv b { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+    .fix { background: var(--warn-bg); border: 1px solid #fcd34d; border-radius: 8px; padding: .75rem .9rem; margin-top: .75rem; font-size: .9rem; }
+    .links { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .75rem; }
+    .links a { color: var(--accent); font-weight: 600; text-decoration: none; border: 1px solid var(--border); padding: .45rem .8rem; border-radius: 8px; }
+    label.check { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--muted); margin-top: .65rem; }
+    pre { overflow-x: auto; background: #0f172a; color: #e2e8f0; padding: .9rem; border-radius: 8px; font-size: .8rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>vin-mcp</h1>
+    <p class="sub">Local NHTSA vPIC decoder (with reviewed rule fixes) + on-device browser VIN scanner.</p>
+
+    <section class="card">
+      <form id="decode-form">
+        <input id="vin-input" type="text" maxlength="17" placeholder="Enter 17-character VIN" autocomplete="off" spellcheck="false" required>
+        <button type="submit" id="decode-btn">Decode</button>
+        <button type="button" class="secondary" data-vin-scan="vin-input" data-vin-scan-status="scan-status" data-vin-scan-action="decode">Scan VIN</button>
+      </form>
+      <label class="check"><input type="checkbox" id="offline-only"> Offline only (skip live NHTSA recalls/complaints/ratings)</label>
+      <div id="scan-status" class="status" role="status"></div>
+      <div id="db-meta" class="meta"></div>
+    </section>
+
+    <section id="result" hidden></section>
+  </main>
+
+  <script src="/vin-scan.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    fetch('/health').then(r => r.json()).then(h => {
+      const v = h.vpic || {};
+      $('db-meta').innerHTML = v.installed
+        ? `<span>Local vPIC DB: <b>${esc(v.release || 'installed')}</b> (${v.rule_fixes_applied} reviewed rule fixes)</span><span>MCP endpoint: <code>/mcp</code></span>`
+        : `<span>Local vPIC DB: <b>not installed</b> (using live NHTSA API fallback — run <code>npm run download-db</code>)</span><span>MCP endpoint: <code>/mcp</code></span>`;
+    }).catch(() => {});
+
+    async function runDecode(vin) {
+      const clean = vin.trim().toUpperCase();
+      if (!clean) return;
+      $('vin-input').value = clean;
+      $('decode-btn').disabled = true;
+      $('scan-status').textContent = 'Decoding...';
+      try {
+        const qs = $('offline-only').checked ? '?offline=1' : '';
+        const res = await fetch('/api/vin/' + encodeURIComponent(clean) + qs);
+        const data = await res.json();
+        if (!res.ok) { $('scan-status').textContent = data.error || 'Decode failed'; $('result').hidden = true; return; }
+        $('scan-status').textContent = '';
+        render(data);
+      } catch (err) {
+        $('scan-status').textContent = 'Request failed: ' + err.message;
+      } finally {
+        $('decode-btn').disabled = false;
+      }
+    }
+
+    function render(d) {
+      const v = d.vehicle || {};
+      const title = [v.year, v.make, v.model, v.trim].filter(Boolean).join(' ') || d.vin;
+      const src = d.decode_source || {};
+      const kvs = [
+        ['VIN', d.vin],
+        ['Body', v.body_class],
+        ['Engine', [d.engine?.displacement_l && `${d.engine.displacement_l}L`, d.engine?.cylinders && `${d.engine.cylinders}-cyl`, d.engine?.fuel_type, d.engine?.hp && `${d.engine.hp} hp`].filter(Boolean).join(' ')],
+        ['Transmission', [d.transmission?.speeds && `${d.transmission.speeds}-speed`, d.transmission?.type].filter(Boolean).join(' ')],
+        ['Drive', d.transmission?.drive_type],
+        ['Plant', [d.plant?.city, d.plant?.state, d.plant?.country].filter(Boolean).join(', ')],
+        ['Decode source', src.source === 'local_vpic_sqlite' ? `Local vPIC ${src.vpic_release || ''} (${src.rule_fixes_in_dataset || 0} rule fixes)` : 'NHTSA live vPIC API'],
+        d.recalls ? ['Model-year recalls', d.recalls.available ? `${d.recalls.count} campaigns (not VIN repair status)` : 'Unavailable'] : null,
+        d.complaints ? ['Model-year complaints', d.complaints.available ? `${d.complaints.count} owner reports` : 'Unavailable'] : null,
+      ].filter(x => x && x[1]);
+
+      const fixes = (d.vpic_rule_fixes || []).map(f =>
+        `<div class="fix"><b>Reviewed rule fix (${esc(f.fix_id || f.id)}):</b> ${esc(f.field || f.element)}: fixed to <b>${esc(f.fixed_value ?? f.value)}</b> (official NHTSA vPIC says: ${esc(f.official_value ?? 'blank')}). ${esc(f.reason || '')}</div>`
+      ).join('');
+
+      const rs = d.recall_status || {};
+      const links = [
+        rs.manufacturer_lookup_url ? `<a href="${esc(rs.manufacturer_lookup_url)}" target="_blank" rel="noopener">Check ${esc(rs.maker || 'manufacturer')} recalls${rs.vin_prefilled ? ' (VIN prefilled)' : ''}</a>` : '',
+        rs.nhtsa_lookup_url ? `<a href="${esc(rs.nhtsa_lookup_url)}" target="_blank" rel="noopener">Check NHTSA recalls</a>` : '',
+      ].filter(Boolean).join('');
+
+      $('result').hidden = false;
+      $('result').innerHTML = `
+        <div class="card">
+          <h2 style="margin:0 0 .25rem">${esc(title)}</h2>
+          <div class="grid">${kvs.map(([k, val]) => `<div class="kv"><b>${esc(k)}</b>${esc(val)}</div>`).join('')}</div>
+          ${fixes}
+          ${links ? `<div class="links">${links}</div>` : ''}
+        </div>
+        <details class="card"><summary style="cursor:pointer;font-weight:600">Full JSON</summary><pre>${esc(JSON.stringify(d, null, 2))}</pre></details>
+      `;
+    }
+
+    $('decode-form').addEventListener('submit', e => { e.preventDefault(); runDecode($('vin-input').value); });
+  </script>
+</body>
+</html>

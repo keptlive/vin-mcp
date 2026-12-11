@@ -1,0 +1,59 @@
+name: Monthly NHTSA vPIC Refresh
+
+on:
+  schedule:
+    # NHTSA publishes standalone vPIC updates monthly; check on the 15th at 06:00 UTC.
+    - cron: '0 6 15 * *'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Optional NHTSA release YYYY_MM (leave blank to auto-detect latest)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-vpic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Build improved vpic.db from NHTSA monthly release
+        env:
+          INPUT_RELEASE: ${{ github.event.inputs.release }}
+        run: |
+          if [ -n "$INPUT_RELEASE" ]; then
+            node scripts/build-vpic.mjs --release "$INPUT_RELEASE" --compress
+          else
+            node scripts/build-vpic.mjs --compress
+          fi
+      - name: Read built release metadata
+        id: meta
+        run: |
+          node -e '
+            import("better-sqlite3").then(({default: Database}) => {
+              const db = new Database("data/vpic.db", {readonly: true});
+              const meta = Object.fromEntries(db.prepare("SELECT key, value FROM meta").all().map(r => [r.key, r.value]));
+              const applied = db.prepare("SELECT count(*) AS n FROM rule_fix_entry WHERE status = '\''applied'\''").get().n;
+              db.close();
+              console.log("release=" + meta.release);
+              console.log("applied=" + applied);
+            });
+          ' >> "$GITHUB_OUTPUT"
+      - name: Publish GitHub Release with vpic.db.xz
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="vpic-${{ steps.meta.outputs.release }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" data/vpic.db.xz docs/vpic-rule-fixes.md --clobber
+          else
+            gh release create "$TAG" data/vpic.db.xz docs/vpic-rule-fixes.md \
+              --title "NHTSA vPIC ${{ steps.meta.outputs.release }} (${{ steps.meta.outputs.applied }} reviewed rule fixes)" \
+              --notes "Monthly SQLite build of NHTSA standalone vPIC release \`${{ steps.meta.outputs.release }}\` with ${{ steps.meta.outputs.applied }} reviewed rule fixes applied. Install locally with \`npm run download-db\`."
+          fi

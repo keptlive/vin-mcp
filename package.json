@@ -1,0 +1,55 @@
+{
+  "name": "vin-mcp",
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Local VIN decoder MCP server with an improved monthly NHTSA vPIC SQLite database and an on-device browser VIN scanner",
+  "main": "server.mjs",
+  "bin": {
+    "vin-mcp": "server.mjs"
+  },
+  "files": [
+    "server.mjs",
+    "lib/",
+    "public/",
+    "scripts/",
+    "data-src/",
+    "docs/",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "start": "node server.mjs --http --port 3200",
+    "mcp": "node server.mjs",
+    "download-db": "node scripts/download-vpic.mjs",
+    "build-db": "node scripts/build-vpic.mjs",
+    "check-fixes": "node scripts/check-vpic-rule-fixes.mjs",
+    "test": "node --test tests/*.test.mjs && python3 tests/vpic_import_test.py"
+  },
+  "keywords": [
+    "vin",
+    "vin-decoder",
+    "vin-scanner",
+    "mcp",
+    "mcp-server",
+    "nhtsa",
+    "vpic",
+    "sqlite",
+    "model-context-protocol"
+  ],
+  "author": "keptlive",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/keptlive/vin-mcp.git"
+  },
+  "homepage": "https://mcp.vin",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "better-sqlite3": "^12.6.2",
+    "express": "^5.2.1",
+    "zod": "^4.0.0"
+  }
+}
