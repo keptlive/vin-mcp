@@ -6,6 +6,7 @@
  *   node server.mjs                       -> MCP over stdio (default for Claude Desktop, Cursor, etc.)
  *   node server.mjs --http [--port 3200]  -> Local HTTP server (Streamable HTTP /mcp + REST + VIN scanner UI)
  */
+import { readVinImage, imageDescription, imageSchema } from './lib/vin-image.mjs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,25 +21,30 @@ import { recallStatusFor, InputError } from './lib/recall-links.mjs';
 import { ensureVpicDbInBackground } from './lib/download-vpic.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 
 function jsonText(obj, isError = false) {
   return { content: [{ type: 'text', text: JSON.stringify(obj) }], ...(isError ? { isError: true } : {}) };
 }
 
-/** Create a configured MCP server instance with all 6 local VIN tools. */
+/** Create a configured MCP server instance with the local VIN tools. */
 export function createMcpServer({ dbFile, allowLive = true } = {}) {
   const server = new McpServer(
     { name: 'vin-mcp', version: VERSION },
     {
       instructions:
         'Local-first VIN decoder backed by NHTSA\'s monthly vPIC database with reviewed rule fixes. ' +
-        'Use validate_vin offline, decode_vin (set include_safety: false for instant offline-only decode), ' +
+        'Use read_vin_image for a printed VIN photo, validate_vin offline, decode_vin (set include_safety: false for instant offline-only decode), ' +
         'batch_decode for up to 50 VINs, lookup_recalls for NHTSA model-year campaigns, vin_recall_status ' +
         'for official manufacturer & NHTSA recall lookup links, and vpic_status for local DB release & rule fixes. ' +
         'Model-year campaigns are not VIN repair status; unknown is never zero.',
     }
   );
+
+  server.registerTool('read_vin_image', {
+    description: imageDescription, inputSchema: imageSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, readVinImage);
 
   server.registerTool(
     'validate_vin',
@@ -81,13 +87,13 @@ export function createMcpServer({ dbFile, allowLive = true } = {}) {
   server.registerTool(
     'batch_decode',
     {
-      description: 'Decode 1–50 VINs in one call using the local improved NHTSA vPIC database.',
-      inputSchema: { vins: z.array(z.string()).min(1).max(50).describe('1–50 valid VINs') },
+      description: 'Decode 1Ã¢â‚¬â€œ50 VINs in one call using the local improved NHTSA vPIC database.',
+      inputSchema: { vins: z.array(z.string()).min(1).max(50).describe('1Ã¢â‚¬â€œ50 valid VINs') },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ vins }) => {
       if (!vins.length || vins.length > 50 || vins.some(v => !validateVin(v).valid)) {
-        return jsonText({ error: 'Provide 1–50 valid VINs (format and checksum)' }, true);
+        return jsonText({ error: 'Provide 1Ã¢â‚¬â€œ50 valid VINs (format and checksum)' }, true);
       }
       return jsonText(await batchDecode(vins, { dbFile, allowLive }));
     }
@@ -150,6 +156,7 @@ export function createMcpServer({ dbFile, allowLive = true } = {}) {
 /** Create the local Express HTTP app (MCP Streamable HTTP + REST API + Browser VIN Scanner UI). */
 export function createHttpApp({ dbFile, allowLive = true } = {}) {
   const app = express();
+  app.use('/mcp', express.json({ limit: '1mb' }));
   app.use(express.json({ limit: '100kb' }));
 
   const sessions = new Map();

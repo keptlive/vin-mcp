@@ -1,6 +1,6 @@
 {
   "name": "vin-mcp",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "description": "Local VIN decoder MCP server with an improved monthly NHTSA vPIC SQLite database and an on-device browser VIN scanner",
   "main": "server.mjs",
