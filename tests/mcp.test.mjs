@@ -28,7 +28,7 @@ test('validateVin verifies ISO 3779 checksum, region, WMI and illegal chars offl
   assert.equal(validateVin('1HGCM82673A00000I').valid, false);
 });
 
-test('local HTTP MCP server lists all 6 tools and executes validate, decode, batch, recalls, status', async t => {
+test('local HTTP MCP server lists all 7 tools and executes validate, decode, batch, recalls, status', async t => {
   clearCache();
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, opts) => {
@@ -93,7 +93,7 @@ test('local HTTP MCP server lists all 6 tools and executes validate, decode, bat
   await client.connect(transport);
   try {
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map(x => x.name).sort(), ['batch_decode', 'decode_vin', 'lookup_recalls', 'validate_vin', 'vin_recall_status', 'vpic_status']);
+    assert.deepEqual(tools.map(x => x.name).sort(), ['batch_decode', 'decode_vin', 'lookup_recalls', 'read_vin_image', 'validate_vin', 'vin_recall_status', 'vpic_status']);
 
     const val = JSON.parse((await client.callTool({ name: 'validate_vin', arguments: { vin: ACCORD } })).content[0].text);
     assert.equal(val.valid, true);

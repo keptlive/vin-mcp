@@ -1,8 +1,10 @@
 # vin-mcp
 
-Local VIN decoder MCP server with an **improved monthly NHTSA vPIC SQLite database** and an **on-device browser VIN scanner**.
+[![VIN MCP on Glama](https://glama.ai/mcp/servers/keptlive/vin-mcp/badges/score.svg)](https://glama.ai/mcp/servers/keptlive/vin-mcp)
 
-Runs completely locally (stdio or HTTP), with zero accounts, zero API keys, and zero external tracking. For the hosted multi-dataset version, see [mcp.vin](https://mcp.vin).
+Read a printed VIN from a label photo over MCP, scan it in the browser, or enter the VIN directly. Decode it on your machine using a monthly NHTSA vPIC SQLite database with **26 documented rule corrections**. Each correction retains the original NHTSA value for comparison.
+
+The local edition runs over stdio or HTTP without an account, API key or tracking. After the database download, set `include_safety: false` to decode specifications offline. Optional safety lookups use NHTSA. For a used-car purchase, the [hosted MCP.vin report](https://mcp.vin/) combines the vehicle specifications with model-year recall campaigns and comparable dealer asking prices from its own listings index.
 
 ## Why this project
 
@@ -51,6 +53,7 @@ npm start
 
 | Tool | Description |
 |---|---|
+| `read_vin_image` | Read a printed VIN from a label photo using local OCR |
 | `validate_vin` | Offline ISO 3779 check digit, WMI manufacturer/region, and model-year validation |
 | `decode_vin` | Local improved vPIC decode (+ optional live NHTSA recalls, complaints summary, 5-star ratings; pass `include_safety: false` for 100% offline decode) |
 | `batch_decode` | Decode 1–50 VINs in one call |
@@ -86,3 +89,20 @@ npm test
 Independent open-source project, not affiliated with or endorsed by NHTSA or any vehicle manufacturer. Model-year recall campaigns are not individual VIN repair history.
 
 MIT License — see [`LICENSE`](LICENSE). Third-party scanner licenses are in [`public/vin-reader/licenses/`](public/vin-reader/licenses/).
+
+
+### Read a VIN from a photo over MCP
+
+Send a close crop of the printed VIN on a windshield plate or door label, as JPEG or PNG (up to 700 KiB and 16 megapixels). This tool uses Python 3, Pillow, Tesseract and its English language data on the server. On Debian or Ubuntu, install `python3-pil tesseract-ocr tesseract-ocr-eng`. The photo is sent to the MCP server you selected. Local stdio keeps it on your machine. The reader uses memory and does not call a vision service.
+
+```js
+import { readFile } from 'node:fs/promises';
+const photo = await readFile('vin-label.jpg');
+const result = await client.callTool({
+  name: 'read_vin_image',
+  arguments: { image_base64: photo.toString('base64') },
+});
+const reading = JSON.parse(result.content[0].text);
+```
+
+Compare the returned VIN to the plate before calling `decode_vin`. Several readings or an unreadable plate return a null VIN and a request to crop or retry. The tool checks the North American check digit. For a hosted report with model-year recall campaigns and comparable dealer asking prices, connect to [MCP.vin](https://mcp.vin/).
