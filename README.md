@@ -1,6 +1,6 @@
 # vin-mcp
 
-[![VIN MCP on Glama](https://glama.ai/mcp/servers/keptlive/vin-mcp/badges/score.svg)](https://glama.ai/mcp/servers/keptlive/vin-mcp)
+[![VIN MCP on Glama](https://glama.ai/mcp/servers/keptlive/vin-mcp/badges/score.svg)](https://glama.ai/mcp/servers/keptlive/vin-mcp) [![Listed on Best MCP](https://bestmcp.it/badge/github/keptlive/vin-mcp.svg)](https://bestmcp.it/developer-tools/vin-mcp/?utm_source=github&utm_medium=readme_badge&utm_campaign=badge)
 
 Read a printed VIN from a label photo over MCP, scan it in the browser, or enter the VIN directly. Decode it on your machine using a monthly NHTSA vPIC SQLite database with **26 documented rule corrections**. Each correction retains the original NHTSA value for comparison.
 
