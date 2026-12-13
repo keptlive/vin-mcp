@@ -41,6 +41,22 @@ npm run download-db
 }
 ```
 
+In VS Code, the block above uses the portable Copilot format for a workspace-root `.mcp.json`. If you use the editor-managed `.vscode/mcp.json` instead, add this entry under `servers`:
+
+```json
+{
+  "servers": {
+    "vin-mcp": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/absolute/path/to/vin-mcp/server.mjs"]
+    }
+  }
+}
+```
+
+To check the local install, run `npm run download-db` in the cloned repository. In your MCP client, call `vpic_status` to see the installed release and applied corrections. Then call `decode_vin` with `{"vin":"1HGCM82633A004352","include_safety":false}`. The local database returns a 2003 Honda Accord.
+
 ### Run locally with HTTP + Browser VIN Scanner
 
 ```bash

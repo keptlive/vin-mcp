@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import Database from 'better-sqlite3';
 import { existsSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -10,11 +11,32 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { createHttpApp } from '../server.mjs';
 import { validateVin } from '../lib/validate.mjs';
 import { VPIC_DB_FILE } from '../lib/vpic-local.mjs';
-import { clearCache } from '../lib/nhtsa-client.mjs';
+import { clearCache, vpicStatus } from '../lib/nhtsa-client.mjs';
 import { downloadVpicDb } from '../lib/download-vpic.mjs';
 
 const FORD = '1FTEX1EP4FFD06976';
 const ACCORD = '1HGCM82673A000000';
+
+test('vpicStatus reports applied fixes from current and legacy database releases', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vin-mcp-status-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const column of ['reason', 'summary']) {
+    const dbFile = path.join(dir, column + '.db');
+    const db = new Database(dbFile);
+    try {
+      db.exec("CREATE TABLE meta (key TEXT, value TEXT); INSERT INTO meta VALUES ('release', 'sample')");
+      db.exec(`CREATE TABLE rule_fix_entry (fix_id TEXT, status TEXT, ${column} TEXT)`);
+      db.prepare('INSERT INTO rule_fix_entry VALUES (?, ?, ?)').run('rf-001', 'applied', 'Reviewed correction');
+    } finally {
+      db.close();
+    }
+    const status = vpicStatus({ dbFile });
+    assert.equal(status.installed, true);
+    assert.equal(status.release, 'sample');
+    assert.equal(status.rule_fixes_applied, 1);
+    assert.deepEqual(status.rule_fixes, [{ id: 'rf-001', status: 'applied', summary: 'Reviewed correction' }]);
+  }
+});
 
 test('validateVin verifies ISO 3779 checksum, region, WMI and illegal chars offline', () => {
   const ok = validateVin(ACCORD);
