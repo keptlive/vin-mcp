@@ -94,6 +94,13 @@ class RuleFixTest(unittest.TestCase):
         db.close()
         self.db = sqlite3.connect(self.dir / 'vpic.db')
 
+    def test_only_reviewed_decode_functions_build(self):
+        latest = dict(importer.ALGORITHM_FINGERPRINTS)
+        self.assertEqual(importer.unreviewed(latest), [])
+        self.assertEqual(importer.unreviewed({**latest, 'spvindecode': importer.EARLIER_FINGERPRINTS['spvindecode'][0]}), [], '2026_11 still builds')
+        self.assertEqual(importer.unreviewed({**latest, 'spvindecode': '0' * 64}), ['spvindecode'])
+        self.assertEqual(importer.unreviewed({**latest, 'spvindecode_core': importer.EARLIER_FINGERPRINTS['spvindecode'][0]}), ['spvindecode_core'])
+
     def test_malformed_changeset_is_refused(self):
         bad = dict(BY_ID['rf-008'])
         del bad['reason']
