@@ -43,10 +43,10 @@ TARGET = ROOT / 'data/vpic.db'
 RULE_FIXES = ROOT / 'data-src/vpic-rule-fixes.jsonl'
 SCHEMA_VERSION = 1
 
-# SHA-256 of each decode function's text in the vPICList_lite_2026_11 dump (print with --print-fingerprints).
+# SHA-256 of each decode function's text in the vPICList_lite_2026_12 dump (print with --print-fingerprints).
 # lib/vpic-local.mjs reproduces exactly these; a different fingerprint means NHTSA changed the algorithm.
 ALGORITHM_FINGERPRINTS = {
-    'spvindecode': 'f7ca4420f5ea644e3e6f534bf629cb716b0ebba22d34290b35b6075dcd5205dc',
+    'spvindecode': 'b59225f6418b09b1ebf3f67d51f3bf75e4423f4eaa3acd5bfcc50858f85a4cf0',
     'spvindecode_core': '629f4d73bd21da053ef914dbe2f5504c1fdc13a01d56b0d5d62d26edb546801e',
     'spvindecode_errorcode': '30f2ea18ae708c85e474eb27284acf1306c3162d1cdd5c455a2f66fd5c299c53',
     'felementattributevalue': '699b5d1f487725e492f07a4d904219231bc03415a6ccfbbaea33e1366745d9e5',
@@ -60,6 +60,11 @@ ALGORITHM_FINGERPRINTS = {
     'fvinmodelyear2': '9e3bbe28adb479029d9c07afa7ce71f92306788be8fdb8c655b6c6d16883902f',
     'fvinwmi': '1cda913f7a2ea78b673040a9bef110214433d7d3dc481361e47d284d8e818a00',
     'sqlwild_to_regex': '09194d38e9c8cf652283b1c77ff1d2d833ebe7f46cf6df9c884e3e9d464659a2',
+}
+# Earlier reviewed texts, so an older release still builds. 2026_11 spvindecode computed the VIN descriptor before it had
+# the VIN, so its VinDescriptor model-year lookup never matched; 2026_12 computes it after.
+EARLIER_FINGERPRINTS = {
+    'spvindecode': ('f7ca4420f5ea644e3e6f534bf629cb716b0ebba22d34290b35b6075dcd5205dc',),
 }
 FUNCTIONS = ['spvindecode', 'spvindecode_core', 'spvindecode_errorcode', 'felementattributevalue', 'ferrorvalue',
              'fextractvalidcharsperwmiyear', 'fvalidcharsinkey', 'fvalidcharsinregex', 'fvincheckdigit', 'fvincheckdigit2',
@@ -213,6 +218,12 @@ def encode_positions(by_pos):
     return ','.join(sort_chars(by_pos.get(p, ())) for p in POSITIONS)
 
 
+def unreviewed(fingerprints):
+    """The decode functions whose text is none of those lib/vpic-local.mjs was reviewed against."""
+    return [n for n in FUNCTIONS if ALGORITHM_FINGERPRINTS.get(n)
+            and fingerprints.get(n) not in (ALGORITHM_FINGERPRINTS[n], *EARLIER_FINGERPRINTS.get(n, ()))]
+
+
 def build(dump, out, release, accept_change, print_fingerprints, rule_fixes=RULE_FIXES):
     t0 = time.time()
     out = Path(out)
@@ -332,7 +343,7 @@ def build(dump, out, release, accept_change, print_fingerprints, rule_fixes=RULE
     fingerprints = {name: hashlib.sha256(functions.get(name, '').encode()).hexdigest() for name in FUNCTIONS}
     if print_fingerprints:
         print(json.dumps(fingerprints, indent=2))
-    changed = [n for n in FUNCTIONS if ALGORITHM_FINGERPRINTS.get(n) and ALGORITHM_FINGERPRINTS[n] != fingerprints[n]]
+    changed = unreviewed(fingerprints)
     missing = [n for n in FUNCTIONS if not functions.get(n)]
     if missing:
         raise SystemExit(f'decode functions missing from the dump: {missing}')
